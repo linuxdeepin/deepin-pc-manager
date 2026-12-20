@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -138,7 +138,7 @@ HomePageModel::HomePageModel(QObject *parent)
     // 清理选中的垃圾文件完成时
     m_defenderDataInvokerInter->Connect("CleanSelectTrashFinished",
                                         this,
-                                        SIGNAL(cleanSelectTrashFinished()));
+                                        SIGNAL(cleanSelectTrashFinished(double)));
 }
 
 // 设置上次体检分数

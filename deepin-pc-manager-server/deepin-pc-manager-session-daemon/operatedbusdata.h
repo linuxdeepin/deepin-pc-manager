@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -95,7 +95,8 @@ Q_SIGNALS:
     void NotifyAuthFinished();
     void NotifyAuthResult(const QString &, int, bool);
 
-    void CleanSelectTrashFinished();
+    // remain: 未能清理的文件大小，byte
+    void CleanSelectTrashFinished(double remain);
     void TrashScanFinished(double);
 
 private:

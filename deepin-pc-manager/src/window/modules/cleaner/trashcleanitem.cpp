@@ -1,5 +1,5 @@
 // Copyright (C) 2020 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -329,34 +329,28 @@ void TrashCleanItem::clean()
         child->clean();
     }
 
-    quint64 cleanndSize = m_itemsize;
-    // 目前不再验证是否有残留
-    // 直接将值置为0
-    m_totalSize = 0;
-    m_totalAmount = 0;
-    m_itemsize = 0;
-    m_itemAmount = 0;
+    // 删除本项文件，并以磁盘实际情况统计结果
+    removeItemFiles();
+    m_totalSize = m_itemsize;
+    m_totalAmount = m_itemAmount;
     m_isShown = true;
 
     // 只对底层项目设置清理信息
-    // 删除操作移到后台，不再显示未成功情形
     if (!m_childItems.size() && m_parent != nullptr) {
         setSelected(false);
-        Q_EMIT setCleanDone();
+        if (m_deletePaths.isEmpty()) {
+            Q_EMIT setCleanDone();
+        } else {
+            // 有文件未能删除，显示剩余大小，用户可再次勾选清理
+            stageChanged(false);
+            Q_EMIT setScanResult(m_itemAmount, fileSizeToString(m_itemsize));
+        }
     }
 
     // 根项目通知主界面清理完成
     if (m_parent == nullptr) {
         recount();
         Q_EMIT cleanFinished();
-    } else {
-        findRootItem()->increaseCleanedItemInfo(cleanndSize, m_deletePaths.size());
-    }
-
-    if (!m_deletePaths.empty()) {
-        findRootItem()->NoticeUIRemoveFiles(m_deletePaths);
-        findRootItem()->NoticeUICleanedApp(m_pkgName);
-        m_deletePaths.clear();
     }
 
     // 如果存在子项目,统计所有子项大小
@@ -365,10 +359,54 @@ void TrashCleanItem::clean()
     uint remainAmount = 0;
     if (m_childItems.size()) {
         recountRemainItems(&remainSize, &remainAmount);
+        if (m_parent != nullptr) {
+            // 上级项据此判断是否仍有残留
+            m_totalSize += remainSize;
+            m_totalAmount += remainAmount;
+        }
         if (!remainSize) {
             m_unCheckable = true;
             Q_EMIT setUncheckable();
         }
+    }
+}
+
+// 请求后台删除本项文件，返回后检查文件是否仍存在
+// 只有确实消失的文件计入已清理，剩余文件保留在m_deletePaths
+void TrashCleanItem::removeItemFiles()
+{
+    m_itemsize = 0;
+    m_itemAmount = 0;
+    if (m_deletePaths.isEmpty()) {
+        return;
+    }
+
+    const QStringList paths = m_deletePaths;
+    QList<quint64> sizes;
+    for (const QString &path : paths) {
+        sizes.append(static_cast<quint64>(QFileInfo(path).size()));
+    }
+
+    findRootItem()->NoticeUIRemoveFiles(paths);
+
+    m_deletePaths.clear();
+    quint64 cleanedSize = 0;
+    int cleanedAmount = 0;
+    for (int i = 0; i < paths.size(); ++i) {
+        QFileInfo info(paths.at(i));
+        if (info.exists() || info.isSymLink()) {
+            m_deletePaths.append(paths.at(i));
+            m_itemsize += static_cast<quint64>(info.size());
+            m_itemAmount++;
+        } else {
+            cleanedSize += sizes.at(i);
+            cleanedAmount++;
+        }
+    }
+    findRootItem()->increaseCleanedItemInfo(cleanedSize, cleanedAmount);
+
+    if (m_deletePaths.isEmpty()) {
+        findRootItem()->NoticeUICleanedApp(m_pkgName);
     }
 }
 
