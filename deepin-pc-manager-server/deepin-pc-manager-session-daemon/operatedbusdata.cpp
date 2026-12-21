@@ -1,11 +1,12 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "operatedbusdata.h"
 
 #include "../../deepin-pc-manager/src/window/modules/common/common.h"
+#include "../../deepin-pc-manager/src/window/modules/common/ddedbusnames.h"
 #include "../../deepin-pc-manager/src/window/modules/common/gsettingkey.h"
 #include "../../deepin-pc-manager/src/window/modules/common/invokers/invokerfactory.h"
 #include "../../deepin-pc-manager/src/window/modules/common/systemsettings/systemsettings.h"
@@ -69,8 +70,6 @@ OperateDBusData::OperateDBusData(QObject *parent)
     , m_daemonAdaptor(nullptr)
     , m_gsetting(new QGSettings(DEEPIN_PC_MANAGER_GSETTING_PATH, QByteArray(), this))
     , m_sysSettings(new SystemSettings(this))
-    , m_launcherInter(nullptr)
-    , m_startManagerInterface(nullptr)
     , m_managerInter(nullptr)
     , m_authWrapper(nullptr)
 {
@@ -96,30 +95,17 @@ OperateDBusData::OperateDBusData(QObject *parent)
             this,
             &OperateDBusData::NotifyAuthResult);
 
-    // 取应用数据接口
-    m_launcherInter = InvokerFactory::GetInstance().CreateInvoker("com.deepin.dde.daemon.Launcher",
-                                                                  "/com/deepin/dde/daemon/Launcher",
-                                                                  "com.deepin.dde.daemon.Launcher",
-                                                                  ConnectType::SESSION,
-                                                                  this);
-
     m_rootMonitorDBusInter =
         InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.system.daemon",
                                                     "/com/deepin/pc/manager/sysem/daemon",
                                                     "com.deepin.pc.manager.system.daemon",
                                                     ConnectType::SYSTEM,
                                                     this);
-    m_managerInter = InvokerFactory::GetInstance().CreateInvoker("org.deepin.lastore1",
-                                                                 "/org/deepin/lastore1",
-                                                                 "org.deepin.lastore1.Manager",
+    m_managerInter = InvokerFactory::GetInstance().CreateInvoker(LASTORE_SERVICE,
+                                                                 LASTORE_PATH,
+                                                                 LASTORE_MANAGER_INTERFACE,
                                                                  ConnectType::SYSTEM,
                                                                  this);
-    m_startManagerInterface =
-        InvokerFactory::GetInstance().CreateInvoker("com.deepin.SessionManager",
-                                                    "/com/deepin/StartManager",
-                                                    "com.deepin.StartManager",
-                                                    ConnectType::SESSION,
-                                                    this);
 
     // 初始化联网管控
     initialize();
@@ -167,21 +153,31 @@ bool OperateDBusData::startLauncherManage()
     m_enableData.clear();
     m_disableData.clear();
 
-    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_launcherInter, "GetAllItemInfos");
-    QDBusArgument arg = msg.arguments().first().value<QDBusArgument>();
-    QList<LauncherItemInfo> datas;
-    arg >> datas;
+    QList<InstalledAppInfo> datas;
+    if (!m_appManager.listApps(datas)) {
+        m_mapEnable.clear();
+        m_mapDisable.clear();
+        return false;
+    }
 
     // 添加数据到QMap容器
     m_mapEnable.clear();
     m_mapDisable.clear();
     for (const auto &it : datas) {
-        QString sInfo = it.Path + "," + it.Icon + "," + it.ID + "," + it.Name;
+        // 只显示用户可见的应用，不显示系统自身的自启动组件
+        if (it.noDisplay || it.desktopPath.startsWith("/etc/xdg/autostart/")) {
+            continue;
+        }
+
+        // "," 和 "|" 是返回字符串的分隔符
+        QString appName = it.name;
+        appName.replace(',', ' ').replace('|', ' ');
+        QString sInfo = it.desktopPath + "," + it.icon + "," + it.id + "," + appName;
 
         // 判断该应用状态（是否是自启动）
-        bool bStatus = isAutostart(it.Path);
+        bool bStatus = it.autoStart;
 
-        QString sName = DTK_CORE_NAMESPACE::Chinese2Pinyin(it.Name);
+        QString sName = DTK_CORE_NAMESPACE::Chinese2Pinyin(appName);
         for (auto iterEnable = m_mapEnable.begin(); iterEnable != m_mapEnable.end(); ++iterEnable) {
             if (sName == iterEnable.key())
                 sName = sName + "_deepin";
@@ -233,26 +229,13 @@ QString OperateDBusData::getAppsInfoDisable()
 // 判断是否是开机自启
 bool OperateDBusData::isAutostart(QString sPath)
 {
-    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_startManagerInterface, "IsAutostart", sPath);
-    GET_MESSAGE_VALUE(bool, flag, msg);
-
-    return flag;
+    return m_appManager.isAutoStart(sPath);
 }
 
 // 执行开机自启动管理 开启/禁止操作
 bool OperateDBusData::exeAutostart(int nStatus, QString sPath)
 {
-    // 执行自启动关闭操作
-    if (Action_Flag_Disable == nStatus) {
-        QDBusMessage msg = DBUS_BLOCK_INVOKE(m_startManagerInterface, "RemoveAutostart", sPath);
-        GET_MESSAGE_VALUE(bool, flag, msg);
-        return flag;
-    } else {
-        // 执行自启动开启操作
-        QDBusMessage msg = DBUS_BLOCK_INVOKE(m_startManagerInterface, "AddAutostart", sPath);
-        GET_MESSAGE_VALUE(bool, flag, msg);
-        return flag;
-    }
+    return m_appManager.setAutoStart(sPath, Action_Flag_Disable != nStatus);
 }
 
 // 外部调用刷新表格数据

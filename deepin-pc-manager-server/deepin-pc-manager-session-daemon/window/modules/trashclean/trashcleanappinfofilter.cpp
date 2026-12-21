@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2021 Uniontech Software Technology Co.,Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,21 +7,21 @@
 
 #include "../../deepin-pc-manager/src/window/modules/common/common.h"
 #include "../../deepin-pc-manager/src/window/modules/common/invokers/invokerfactory.h"
-#include "window/modules/common/defenderlauncherinfo.h"
+#include "window/modules/common/applicationmanager.h"
 
 #include <QDBusReply>
 #include <QtDBus/QDBusInterface>
-
-#define LAUNCHER_PATH "/com/deepin/dde/daemon/Launcher"
-#define LAUNCHER_SERVICE "com.deepin.dde.daemon.Launcher"
-#define LAUNCHER_INTERFACE "com.deepin.dde.daemon.Launcher"
+#include <QDebug>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSequentialIterable>
+#include <QSet>
 
 TrashCleanAppInfoFilter::TrashCleanAppInfoFilter(QObject *parent)
     : QObject(parent)
 {
-    // 向qt注册用于dbus返回解析的数据结构类型
-    registerLauncherItemInfoMetaType();
-    registerLauncherItemInfoListMetaType();
     m_monitorInterFaceServer =
         InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.system.daemon",
                                                     "/com/deepin/pc/manager/system/daemon",
@@ -80,23 +80,15 @@ bool TrashCleanAppInfoFilter::isExistInConfig(const QString &appID)
 // 注意此方法在单元测试中应事先mock
 QMap<QString, QString> TrashCleanAppInfoFilter::GetInstalledApps()
 {
-    // 从接口获取已安装应用
-    // 注意，非成员变量或没有必要不使用指针
-    // 使用局部变量或RAII封装
+    // 从接口获取已安装应用，包括不在启动器中显示的应用
     QMap<QString, QString> appInfoMap;
-    QDBusInterface launchInterface(LAUNCHER_SERVICE,
-                                   LAUNCHER_PATH,
-                                   LAUNCHER_INTERFACE,
-                                   QDBusConnection::sessionBus());
-
-    QDBusReply<LauncherItemInfoList> reply = launchInterface.call("GetAllItemInfos");
-    if (!reply.isValid()) {
+    QList<InstalledAppInfo> installedApps;
+    if (!ApplicationManager().listApps(installedApps)) {
         return appInfoMap;
     }
 
-    LauncherItemInfoList installedApps = reply.value();
-    foreach (auto &installedApp, installedApps) {
-        appInfoMap.insert(installedApp.ID, installedApp.Name);
+    for (const InstalledAppInfo &installedApp : installedApps) {
+        appInfoMap.insert(installedApp.id, installedApp.name);
     }
 
     return appInfoMap;

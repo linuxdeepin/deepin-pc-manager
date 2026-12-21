@@ -1,10 +1,11 @@
 // Copyright (C) 2019 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "homepagemodel.h"
 
+#include "src/window/modules/common/ddedbusnames.h"
 #include "src/window/modules/common/gsettingkey.h"
 #include "src/window/modules/common/invokers/invokerfactory.h"
 
@@ -47,9 +48,9 @@ HomePageModel::HomePageModel(QObject *parent)
                                                     this);
     // 控制中心dbus服务对象
     m_controlCenterInvokerInter =
-        InvokerFactory::GetInstance().CreateInvoker("com.deepin.dde.ControlCenter",
-                                                    "/com/deepin/dde/ControlCenter",
-                                                    "com.deepin.dde.ControlCenter",
+        InvokerFactory::GetInstance().CreateInvoker(CONTROL_CENTER_SERVICE,
+                                                    CONTROL_CENTER_PATH,
+                                                    CONTROL_CENTER_INTERFACE,
                                                     ConnectType::SESSION,
                                                     this);
     // 安全中心dbus服务对象
@@ -182,7 +183,7 @@ void HomePageModel::openStartupControlPage()
 void HomePageModel::openSysUpdatePage()
 {
     DBUS_NOBLOCK_INVOKE(m_controlCenterInvokerInter, "Show");
-    DBUS_NOBLOCK_INVOKE(m_controlCenterInvokerInter, "ShowPage", "update", "");
+    DBUS_NOBLOCK_INVOKE(m_controlCenterInvokerInter, "ShowPage", "update");
     addSecurityLog(tr("System updated"));
 }
 
