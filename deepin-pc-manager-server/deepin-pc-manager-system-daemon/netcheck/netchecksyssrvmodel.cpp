@@ -11,7 +11,6 @@
 #include <QProcess>
 #include <QHostInfo>
 #include <QFile>
-#include <QThread>
 
 #include <arpa/inet.h>
 #include <bitset>
@@ -474,7 +473,6 @@ bool NetCheckSysSrvModel::pingCheck(QString url)
     process.start("ping", { "-c", "5", "-q", "--", url.trimmed() });
     bool isFinish = process.waitForFinished();
     if (isFinish) {
-        QThread::msleep(1000);
         sProcessResult = QString::fromLocal8Bit(process.readAllStandardOutput()).trimmed();
     } else {
         return false;
