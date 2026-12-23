@@ -8,6 +8,7 @@
 #include "../../deepin-pc-manager/src/window/modules/common/cleanerpathpolicy.h"
 #include "../../deepin-pc-manager/src/window/modules/common/common.h"
 #include "../../deepin-pc-manager/src/window/modules/common/database/trashcleanuninstallappsql.h"
+#include "authority/callerauthority.h"
 #include "disk/disk.h"
 #include "localcache/securitypkgnamesql.h"
 #include "localcache/settingssql.h"
@@ -23,11 +24,6 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QtConcurrent/QtConcurrent>
-
-// 合法调用进程路径列表
-const QStringList ValidInvokerExePathList = {"/usr/bin/deepin-pc-manager",
-                                             "/usr/bin/deepin-pc-manager-session-daemon",
-                                             "/usr/bin/deepin-pc-manager-system-daemon"};
 
 WriteDBusData::WriteDBusData(QObject *parent)
     : QObject(parent)
@@ -66,8 +62,9 @@ void WriteDBusData::StartApp()
 
 void WriteDBusData::ExitApp()
 {
-    if (!isValidInvoker()) {
-        qDebug() << Q_FUNC_INFO << "invalid invoker!";
+    // 停止服务会影响所有用户，只允许root调用
+    if (calledFromDBus() && !CallerAuthority::isRoot(message().service())) {
+        sendErrorReply(QDBusError::AccessDenied, "not authorized");
         return;
     }
     qApp->quit();
@@ -231,53 +228,115 @@ QStringList WriteDBusData::GetDiskDevicePathList()
 }
 
 // 清理选中的垃圾文件
+// 需要用户认证时可能等待很久，因此异步处理，全部完成后才回复调用者
 void WriteDBusData::CleanSelectFile(QStringList filePaths)
 {
-    if (!isValidInvoker()) {
-        qDebug() << Q_FUNC_INFO << "invalid invoker!";
+    if (!calledFromDBus()) {
         return;
     }
+
     // 调用者没有特权，路径不可信，只允许删除白名单范围内的系统文件
     const QStringList logBases = CleanerPathPolicy::loadLogBases(CLEANER_LOG_WHITE_LIST_FILE);
+    QStringList packages;
+    QStringList logs;
     bool isCleanJournal = false;
-    foreach (const auto &file, filePaths) {
+    for (const QString &file : filePaths) {
         if (CleanerPathPolicy::isJournalFile(file)) {
             isCleanJournal = true;
-            continue;
-        }
-
-        if (!CleanerPathPolicy::isSystemCleanable(file, logBases)) {
+        } else if (CleanerPathPolicy::isSystemCleanable(file, {})) {
+            packages.append(file);
+        } else if (CleanerPathPolicy::isSystemCleanable(file, logBases, {})) {
+            logs.append(file);
+        } else {
             qWarning() << "[WriteDBusData] [CleanSelectFile] path not allowed :" << file;
-            continue;
+        }
+    }
+
+    setDelayedReply(true);
+    const QDBusConnection conn = connection();
+    const QDBusMessage request = message();
+
+    // 安装包与日志的权限要求不同，其中一项被拒绝不影响另一项
+    authorizeIf(!packages.isEmpty(), request, AUTH_ACTION_CLEAN_PACKAGES, [=](bool packagesAllowed) {
+        if (packagesAllowed) {
+            removeSystemFiles(packages, {}, CleanerPathPolicy::defaultArchiveDirs());
         }
 
-        QFileInfo fileInfo(file);
-        if (fileInfo.isFile() || fileInfo.isSymLink()) {
-            if (!QFile::remove(file)) {
-                qCritical() << "[WriteDBusData] [CleanSelectFile] remove failed :" << file;
+        const bool hasLogs = !logs.isEmpty() || isCleanJournal;
+        authorizeIf(hasLogs, request, AUTH_ACTION_CLEAN_LOGS, [=](bool logsAllowed) {
+            if (logsAllowed) {
+                removeSystemFiles(logs, logBases, {});
+                if (isCleanJournal) {
+                    vacuumJournal();
+                }
             }
-        }
-    }
-
-    if (isCleanJournal) {
-        CleanJournal();
-    }
+            replyAuthorized(conn, request, packagesAllowed && logsAllowed);
+        });
+    });
 }
 
 // 清理journal目录下的日志文件
 void WriteDBusData::CleanJournal()
 {
-    if (!isValidInvoker()) {
-        qDebug() << Q_FUNC_INFO << "invalid invoker!";
+    if (!calledFromDBus()) {
         return;
     }
 
-    // 先停止sshd服务运行
-    QProcess procSSHD;
-    procSSHD.start("journalctl", {"--rotate", "--vacuum-size=1M"});
-    procSSHD.waitForFinished();
-    procSSHD.close();
-    procSSHD.deleteLater();
+    setDelayedReply(true);
+    const QDBusConnection conn = connection();
+    const QDBusMessage request = message();
+    authorizeIf(true, request, AUTH_ACTION_CLEAN_LOGS, [=](bool allowed) {
+        if (allowed) {
+            vacuumJournal();
+        }
+        replyAuthorized(conn, request, allowed);
+    });
+}
+
+// 没有需要授权的内容时直接视为通过，避免多余的认证窗口
+void WriteDBusData::authorizeIf(bool needed,
+                                const QDBusMessage &request,
+                                const QString &action,
+                                const std::function<void(bool)> &done)
+{
+    if (!needed) {
+        done(true);
+        return;
+    }
+    CallerAuthority::authorize(request.service(), action, this, done);
+}
+
+void WriteDBusData::replyAuthorized(const QDBusConnection &conn,
+                                    const QDBusMessage &request,
+                                    bool allowed)
+{
+    conn.send(allowed ? request.createReply()
+                      : request.createErrorReply(QDBusError::AccessDenied, "not authorized"));
+}
+
+// 认证期间文件可能变化，删除前再次检查路径
+void WriteDBusData::removeSystemFiles(const QStringList &files,
+                                      const QStringList &logBases,
+                                      const QStringList &archiveDirs)
+{
+    for (const QString &file : files) {
+        if (!CleanerPathPolicy::isSystemCleanable(file, logBases, archiveDirs)) {
+            qWarning() << "[WriteDBusData] [removeSystemFiles] path not allowed :" << file;
+            continue;
+        }
+
+        QFileInfo fileInfo(file);
+        if ((fileInfo.isFile() || fileInfo.isSymLink()) && !QFile::remove(file)) {
+            qCritical() << "[WriteDBusData] [removeSystemFiles] remove failed :" << file;
+        }
+    }
+}
+
+void WriteDBusData::vacuumJournal()
+{
+    QProcess process;
+    process.start("journalctl", { "--rotate", "--vacuum-size=1M" });
+    process.waitForFinished();
 }
 
 // 递归函数-获取/usr/share/deepin-pc-manager/config/目录下所有的lock文件
@@ -378,47 +437,16 @@ QVariantList WriteDBusData::GetUnInstalledApps()
 // 校验调用者
 bool WriteDBusData::isValidInvoker()
 {
-#ifdef QT_DEBUG
-    return true;
-#else
-    // 判断是否位自身调用
+    // 判断是否为自身调用
     if (!calledFromDBus()) {
         return true;
     }
 
-    bool valid = false;
-    QDBusConnection conn = connection();
-    QDBusMessage msg = message();
-
-    // 判断是否存在执行路径且是否存在于可调用者名单中
-    uint pid = conn.interface()->servicePid(msg.service()).value();
-    QFileInfo f(QString("/proc/%1/exe").arg(pid));
-    QString invokerPath = f.canonicalFilePath();
-
-    // 防止读取的执行路径为空，为空时取cmdline内容
-    if (invokerPath.isEmpty()) {
-        QFile cmdlineFile(QString("/proc/%1/cmdline").arg(pid));
-        if (cmdlineFile.open(QIODevice::OpenModeFlag::ReadOnly)) {
-            QString sCmdline = cmdlineFile.readAll();
-            invokerPath = sCmdline.split(" ").first();
-        }
-        cmdlineFile.close();
+    if (!CallerAuthority::isAuthorized(message().service(), AUTH_ACTION_USE)) {
+        sendErrorReply(QDBusError::AccessDenied, "not authorized");
+        return false;
     }
-
-    if (ValidInvokerExePathList.contains(invokerPath)) {
-        valid = true;
-    }
-
-    // 如果是非法调用者，则输出错误
-    if (!valid) {
-        sendErrorReply(QDBusError::ErrorType::Failed,
-                       QString("(pid: %1)[%2] is not allowed to transfer antiav inter")
-                           .arg(pid)
-                           .arg(invokerPath));
-    }
-
-    return valid;
-#endif
+    return true;
 }
 
 bool WriteDBusData::openLocalDb()

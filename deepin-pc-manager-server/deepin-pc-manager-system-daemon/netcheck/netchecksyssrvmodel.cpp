@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2023 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -468,14 +468,14 @@ bool NetCheckSysSrvModel::pingCheck(QString url)
     }
 
     QString sProcessResult;
-    QString cmdStr = QString("ping -c 5 -q %1").arg(url);
-    QProcess *process = new QProcess();
-    process->setProcessChannelMode(QProcess::ProcessChannelMode::MergedChannels);
-    process->start(cmdStr);
-    bool isFinish = process->waitForFinished();
+    // 地址来自没有特权的调用者，"--"之后的内容不会被ping当作选项
+    QProcess process;
+    process.setProcessChannelMode(QProcess::ProcessChannelMode::MergedChannels);
+    process.start("ping", { "-c", "5", "-q", "--", url.trimmed() });
+    bool isFinish = process.waitForFinished();
     if (isFinish) {
         QThread::msleep(1000);
-        sProcessResult = QString::fromLocal8Bit(process->readAllStandardOutput()).trimmed();
+        sProcessResult = QString::fromLocal8Bit(process.readAllStandardOutput()).trimmed();
     } else {
         return false;
     }

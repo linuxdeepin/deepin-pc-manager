@@ -1,5 +1,5 @@
 // Copyright (C) 2021 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,6 +9,8 @@
 
 #include <QDBusVariant>
 #include <QDebug>
+
+#include <climits>
 
 DBusInvoker::DBusInvoker(const QString &service,
                          const QString &path,
@@ -92,6 +94,14 @@ QDBusMessage DBusInvoker::Invoke(const QString &name,
     msg.setArguments(functionParams);
 
     return m_connection.call(msg, QDBus::CallMode(mode));
+}
+
+QDBusPendingCall DBusInvoker::InvokeAsync(const QString &name,
+                                          const QList<QVariant> &functionParams)
+{
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_service, m_path, m_interface, name);
+    msg.setArguments(functionParams);
+    return m_connection.asyncCall(msg, INT_MAX);
 }
 
 // emit signal

@@ -1,5 +1,5 @@
 // Copyright (C) 2021 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,6 +9,7 @@
 #include <QObject>
 #include <QVariant>
 #include <QtDBus/QDBusMessage>
+#include <QtDBus/QDBusPendingCall>
 
 enum ConnectType { SYSTEM, SESSION };
 
@@ -23,6 +24,9 @@ public:
     virtual QDBusMessage Invoke(const QString &name,
                                 const QList<QVariant> &functionParams = QList<QVariant>(),
                                 BlockMode mode = BlockMode::BLOCKWITHGUI) = 0;
+    // Does not block nor time out: for calls that may ask the user for a password
+    virtual QDBusPendingCall InvokeAsync(
+        const QString &name, const QList<QVariant> &functionParams = QList<QVariant>()) = 0;
     virtual bool EmitSignal(const QString &name,
                             const QList<QVariant> &arguments = QList<QVariant>()) = 0;
     virtual bool Connect(const QString &signal, QObject *reciver, const char *slot) = 0;

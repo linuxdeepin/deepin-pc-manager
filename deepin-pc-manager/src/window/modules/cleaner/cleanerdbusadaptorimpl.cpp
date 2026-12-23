@@ -8,6 +8,9 @@
 #include "window/modules/common/gsettingkey.h"
 #include "window/modules/common/invokers/invokerfactory.h"
 
+#include <QDBusPendingCallWatcher>
+#include <QEventLoop>
+
 CleanerDBusAdaptorImpl::CleanerDBusAdaptorImpl(QObject *parent)
     : QObject(parent)
     , m_dataInterFaceServer(nullptr)
@@ -100,8 +103,15 @@ QString CleanerDBusAdaptorImpl::GetBrowserCookiesInfoList()
 void CleanerDBusAdaptorImpl::DeleteSpecifiedFiles(QStringList paths)
 {
     if (m_dataInterFaceServer) {
-        // 阻塞等待，返回后由界面核对实际删除结果
-        DBUS_BLOCK_INVOKE(m_dataInterFaceServer, "DeleteSpecifiedFiles", paths);
+        // 等待完成后由界面核对实际删除结果
+        // 清理日志可能需要用户输入密码，等待期间界面保持刷新，但不处理用户输入
+        QDBusPendingCallWatcher watcher(
+            m_dataInterFaceServer->InvokeAsync("DeleteSpecifiedFiles", { paths }));
+        QEventLoop loop;
+        connect(&watcher, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
+        if (!watcher.isFinished()) {
+            loop.exec(QEventLoop::ExcludeUserInputEvents);
+        }
     }
 }
 

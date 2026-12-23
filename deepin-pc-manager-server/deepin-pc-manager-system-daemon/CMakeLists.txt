@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+# SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -19,6 +19,8 @@ find_package(Dtk REQUIRED COMPONENTS Core Widget)
 
 # 建议对不同的模块进行分类，可使用通配符，可指定具名文件
 file(GLOB_RECURSE SRCS
+    "authority/*.h"
+    "authority/*.cpp"
     "disk/*.h"
     "disk/*.cpp"
     "localcache/*.h"
@@ -79,6 +81,7 @@ target_link_libraries(${BIN_NAME} PRIVATE
 install(TARGETS ${BIN_NAME} DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 install(FILES com.deepin.pc.manager.system.daemon.conf DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/system.d)
+install(FILES com.deepin.pc.manager.system.daemon.policy DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/polkit-1/actions)
 install(FILES com.deepin.pc.manager.system.daemon.service DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/system-services)
 install(FILES config/netcheck/com.deepin.pc.manager.netcheck.conf DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/system.d)
 install(FILES config/netcheck/com.deepin.pc.manager.netcheck.service DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/system-services)

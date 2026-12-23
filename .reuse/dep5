@@ -14,7 +14,7 @@ Copyright: None
 License: CC0-1.0
 
 #config
-Files: *.service *.desktop *.conf
+Files: *.service *.desktop *.conf *.policy
 Copyright: UnionTech Software Technology Co., Ltd.
 License: CC0-1.0
 

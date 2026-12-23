@@ -24,6 +24,6 @@ Homepage: https://www.deepin.org
 
 Package: deepin-pc-manager
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${shlibs:Depends}, ${misc:Depends}, polkitd | policykit-1
 Description: New deepin defender provide security protection for the system
  Deepin Defender is the system protection App.

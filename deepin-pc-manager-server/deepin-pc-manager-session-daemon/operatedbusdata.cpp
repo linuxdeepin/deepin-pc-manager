@@ -28,6 +28,7 @@
 #include <DTrashManager>
 
 #include <QDBusContext>
+#include <QDBusPendingCallWatcher>
 #include <QDebug>
 #include <QEventLoop>
 #include <QGSettings>
@@ -654,31 +655,31 @@ double OperateDBusData::GetCleanerSum()
 }
 
 // 首页体检清理所有垃圾
-void OperateDBusData::DeleteAllCleaner()
+void OperateDBusData::deleteAllCleaner(const std::function<void()> &done)
 {
-    if (!isValidInvoker()) {
-        qDebug() << Q_FUNC_INFO << "invalid invoker!";
+    if (m_homepageCleanerResultFileList.empty()) {
+        done();
         return;
     }
-    if (!m_homepageCleanerResultFileList.empty()) {
-        // 首页清理一定会清空回收站，所以在这里使用DKT功能清空回收站
-        DTrashManager::instance()->cleanTrash();
-        // 删除其它文件
-        DeleteSpecifiedFiles(m_homepageCleanerResultFileList);
-    }
 
-    // 以磁盘实际情况为准，未能删除的文件保留在结果中
-    QStringList remainFiles;
-    double remainSize = 0;
-    for (const QString &file : m_homepageCleanerResultFileList) {
-        QFileInfo info(file);
-        if (info.exists() || info.isSymLink()) {
-            remainFiles.append(file);
-            remainSize += info.size();
+    // 首页清理一定会清空回收站，所以在这里使用DKT功能清空回收站
+    DTrashManager::instance()->cleanTrash();
+    // 删除其它文件
+    deleteFiles(m_homepageCleanerResultFileList, [this, done](const QDBusMessage &) {
+        // 以磁盘实际情况为准，未能删除的文件保留在结果中
+        QStringList remainFiles;
+        double remainSize = 0;
+        for (const QString &file : m_homepageCleanerResultFileList) {
+            QFileInfo info(file);
+            if (info.exists() || info.isSymLink()) {
+                remainFiles.append(file);
+                remainSize += info.size();
+            }
         }
-    }
-    m_homepageCleanerResultFileList = remainFiles;
-    m_homepageCleanerResultSize = remainSize;
+        m_homepageCleanerResultFileList = remainFiles;
+        m_homepageCleanerResultSize = remainSize;
+        done();
+    });
 }
 
 // 请求开始垃圾文件扫描
@@ -699,19 +700,39 @@ void OperateDBusData::RequestCleanSelectTrash()
         qDebug() << Q_FUNC_INFO << "invalid invoker!";
         return;
     }
-    DeleteAllCleaner();
-    // 清理完成，附带未能清理的文件大小
-    Q_EMIT CleanSelectTrashFinished(m_homepageCleanerResultSize);
+    deleteAllCleaner([this] {
+        // 清理完成，附带未能清理的文件大小
+        Q_EMIT CleanSelectTrashFinished(m_homepageCleanerResultSize);
+    });
 }
 
-// 清理指定的用户文件
+// 清理指定的用户文件，全部完成后才回复调用者
 void OperateDBusData::DeleteSpecifiedFiles(QStringList filePaths)
 {
     if (!isValidInvoker()) {
         qDebug() << Q_FUNC_INFO << "invalid invoker!";
         return;
     }
+    if (!calledFromDBus()) {
+        deleteFiles(filePaths, [](const QDBusMessage &) {});
+        return;
+    }
 
+    setDelayedReply(true);
+    const QDBusConnection conn = connection();
+    const QDBusMessage request = message();
+    deleteFiles(filePaths, [conn, request](const QDBusMessage &result) {
+        conn.send(result.type() == QDBusMessage::ErrorMessage
+                      ? request.createErrorReply(result.errorName(), result.errorMessage())
+                      : request.createReply());
+    });
+}
+
+// 用户文件直接删除，系统文件交给root服务
+// root服务可能要求用户输入密码，因此异步等待，完成后调用done
+void OperateDBusData::deleteFiles(const QStringList &filePaths,
+                                  const std::function<void(const QDBusMessage &)> &done)
+{
     const QString homePath = QDir::homePath();
     const QString trashPath = homePath + "/.local/share/Trash/";
     const QStringList logBases = CleanerPathPolicy::loadLogBases(WhitePathsFile);
@@ -729,23 +750,33 @@ void OperateDBusData::DeleteSpecifiedFiles(QStringList filePaths)
             // 用户自己的文件以用户权限删除，不经过root服务
             QFileInfo info(file);
             if ((info.isFile() || info.isSymLink()) && !QFile::remove(file)) {
-                qWarning() << "[OperateDBusData] [DeleteSpecifiedFiles] remove failed :" << file;
+                qWarning() << "[OperateDBusData] [deleteFiles] remove failed :" << file;
             }
         } else {
-            qWarning() << "[OperateDBusData] [DeleteSpecifiedFiles] path not allowed :" << file;
+            qWarning() << "[OperateDBusData] [deleteFiles] path not allowed :" << file;
         }
     }
 
     if (systemFiles.isEmpty()) {
+        done(QDBusMessage());
         return;
     }
 
-    // 阻塞等待，调用返回后界面才能核对实际删除结果
-    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_rootMonitorDBusInter, "CleanSelectFile", systemFiles);
-    if (QDBusMessage::ErrorMessage == msg.type()) {
-        qCritical() << "[OperateDBusData] [DeleteSpecifiedFiles] system clean failed :"
-                    << msg.errorMessage();
-    }
+    auto *watcher = new QDBusPendingCallWatcher(
+        m_rootMonitorDBusInter->InvokeAsync("CleanSelectFile", { systemFiles }),
+        this);
+    connect(watcher,
+            &QDBusPendingCallWatcher::finished,
+            this,
+            [done](QDBusPendingCallWatcher *finished) {
+                finished->deleteLater();
+                const QDBusMessage result = finished->reply();
+                if (QDBusMessage::ErrorMessage == result.type()) {
+                    qCritical() << "[OperateDBusData] [deleteFiles] system clean failed :"
+                                << result.errorMessage();
+                }
+                done(result);
+            });
 }
 
 // 发生应用安装或卸载时的响应

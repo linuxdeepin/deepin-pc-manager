@@ -12,6 +12,8 @@
 
 #include <QObject>
 
+#include <functional>
+
 class StartupMonitor;
 class DBusInvokerInterface;
 class DefenderAuthorityWrapper;
@@ -85,7 +87,10 @@ private:
     // 首页体检垃圾清理项大小
     double GetCleanerSum();
     // 首页体检清理所有垃圾
-    void DeleteAllCleaner();
+    void deleteAllCleaner(const std::function<void()> &done);
+    // 删除文件，可能需要用户认证，完成后调用done
+    void deleteFiles(const QStringList &filePaths,
+                     const std::function<void(const QDBusMessage &)> &done);
 
 Q_SIGNALS:
     // 开机自启动管理

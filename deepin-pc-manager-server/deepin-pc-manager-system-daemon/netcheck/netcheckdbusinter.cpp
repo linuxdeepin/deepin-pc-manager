@@ -1,20 +1,15 @@
 // Copyright (C) 2019 ~ 2023 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "netcheckdbusinter.h"
 #include "netchecksyssrvmodel.h"
+#include "authority/callerauthority.h"
 
 #include <QtConcurrent/QtConcurrent>
 #include <QDBusContext>
 #include <QDebug>
-
-// 合法调用进程路径列表
-const QStringList ValidInvokerExePathList =
-    {"/usr/bin/deepin-pc-manager",
-     "/usr/bin/deepin-pc-manager-session-daemon",
-     "/usr/bin/deepin-pc-manager-system-daemon"};
 
 NetCheckDBusInter::NetCheckDBusInter(QObject *parent)
     : QObject(parent)
@@ -61,8 +56,9 @@ void NetCheckDBusInter::StartApp()
 
 void NetCheckDBusInter::ExitApp()
 {
-    if (!isValidInvoker()) {
-        qDebug() << Q_FUNC_INFO << "invalid invoker!";
+    // 停止服务会影响所有用户，只允许root调用
+    if (calledFromDBus() && !CallerAuthority::isRoot(message().service())) {
+        sendErrorReply(QDBusError::AccessDenied, "not authorized");
         return;
     }
     qApp->exit();
@@ -164,51 +160,24 @@ bool NetCheckDBusInter::GetNetCheckStatus()
 
 void NetCheckDBusInter::SetNetCheckStatus(bool status)
 {
+    if (!isValidInvoker()) {
+        qDebug() << Q_FUNC_INFO << "invalid invoker!";
+        return;
+    }
     m_isNetChecking = status;
 }
 
 // 校验调用者
 bool NetCheckDBusInter::isValidInvoker()
 {
-#ifdef QT_DEBUG
-    return true;
-#else
-    // 判断是否位自身调用
+    // 判断是否为自身调用
     if (!calledFromDBus()) {
         return true;
     }
 
-    bool valid = false;
-    QDBusConnection conn = connection();
-    QDBusMessage msg = message();
-
-    // 判断是否存在执行路径且是否存在于可调用者名单中
-    uint pid = conn.interface()->servicePid(msg.service()).value();
-    QFileInfo f(QString("/proc/%1/exe").arg(pid));
-    QString invokerPath = f.canonicalFilePath();
-
-    // 防止读取的执行路径为空，为空时取cmdline内容
-    if (invokerPath.isEmpty()) {
-        QFile cmdlineFile(QString("/proc/%1/cmdline").arg(pid));
-        if (cmdlineFile.open(QIODevice::OpenModeFlag::ReadOnly)) {
-            QString sCmdline = cmdlineFile.readAll();
-            invokerPath = sCmdline.split(" ").first();
-        }
-        cmdlineFile.close();
+    if (!CallerAuthority::isAuthorized(message().service(), AUTH_ACTION_USE)) {
+        sendErrorReply(QDBusError::AccessDenied, "not authorized");
+        return false;
     }
-
-    if (ValidInvokerExePathList.contains(invokerPath)) {
-        valid = true;
-    }
-
-    // 如果是非法调用者，则输出错误
-    if (!valid) {
-        sendErrorReply(QDBusError::ErrorType::Failed,
-                       QString("(pid: %1)[%2] is not allowed to transfer login inter")
-                           .arg(pid)
-                           .arg(invokerPath));
-    }
-
-    return valid;
-#endif
+    return true;
 }
