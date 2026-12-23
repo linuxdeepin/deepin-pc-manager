@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -185,16 +185,14 @@ void SecurityPkgNameSql::insertPackageLinkInfo(QMap<QString, QString> sPkgNameMa
 
     m_db.transaction();
     QSqlQuery query(m_db);
+    query.prepare("insert into package_binary_file (binaryPath, packageName) values (?,?)");
 
     QMapIterator<QString, QString> i(sPkgNameMap);
     while (i.hasNext()) {
         i.next();
-        QString sCmd;
-        sCmd =
-            QString("insert into package_binary_file (binaryPath, packageName) values ('%1','%2')")
-                .arg(i.key())
-                .arg(i.value());
-        if (!query.exec(sCmd)) {
+        query.bindValue(0, i.key());
+        query.bindValue(1, i.value());
+        if (!query.exec()) {
             qDebug() << "insert localcachedb error : " << query.lastError();
         }
     }
@@ -212,10 +210,9 @@ void SecurityPkgNameSql::deletePackageLinkInfo(const QString sPkgName)
     }
 
     QSqlQuery query(m_db);
-
-    QString sCmd;
-    sCmd = QString("delete from package_binary_file where packageName='%1'").arg(sPkgName);
-    if (!query.exec(sCmd)) {
+    query.prepare("delete from package_binary_file where packageName=?");
+    query.addBindValue(sPkgName);
+    if (!query.exec()) {
         qDebug() << "delete localcachedb error : " << query.lastError();
     }
 }

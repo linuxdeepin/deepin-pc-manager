@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -35,8 +35,9 @@ SettingsSql::~SettingsSql() { }
 
 bool SettingsSql::setValue(const QString &key, const QVariant &value, const bool isDefault)
 {
-    // 确认是否存在配置
-    QVariant oldValue = getValue(key);
+    if (key.isEmpty()) {
+        return false;
+    }
 
     // 将设置数据转换成json文本
     QJsonObject obj;
@@ -44,33 +45,28 @@ bool SettingsSql::setValue(const QString &key, const QVariant &value, const bool
     QJsonDocument doc(obj);
     QString jsonValue = doc.toJson();
 
-    // 区分设置值还是默认值
-    QString valueTypeStr;
-    if (isDefault) {
-        valueTypeStr = "defaultValue";
-    } else {
-        valueTypeStr = "value";
+    // 区分设置值还是默认值，列名只来自这里的常量
+    const QString column = isDefault ? "defaultValue" : "value";
+
+    // 更新配置
+    m_sqlQuery.prepare(QString("UPDATE %1 SET %2=? WHERE key=?;").arg(TABLE_NAME_SETTINGS, column));
+    m_sqlQuery.addBindValue(jsonValue);
+    m_sqlQuery.addBindValue(key);
+    if (!m_sqlQuery.exec()) {
+        qWarning() << Q_FUNC_INFO << m_sqlQuery.lastError();
+        return false;
+    }
+    if (m_sqlQuery.numRowsAffected() > 0) {
+        return true;
     }
 
-    QString cmd;
-    if (oldValue.isNull()) {
-        // 新加配置
-        cmd = QString("INSERT INTO %1 (key, %2) VALUES ('%3','%4');")
-                  .arg(TABLE_NAME_SETTINGS)
-                  .arg(valueTypeStr)
-                  .arg(key)
-                  .arg(jsonValue);
-    } else {
-        // 更新配置
-        cmd = QString("UPDATE %1 SET %2='%3' WHERE key='%4';")
-                  .arg(TABLE_NAME_SETTINGS)
-                  .arg(valueTypeStr)
-                  .arg(jsonValue)
-                  .arg(key);
-    }
-
-    if (!m_sqlQuery.exec(cmd)) {
-        qDebug() << Q_FUNC_INFO << m_sqlQuery.lastError();
+    // 配置不存在，新加配置
+    m_sqlQuery.prepare(
+        QString("INSERT INTO %1 (key, %2) VALUES (?,?);").arg(TABLE_NAME_SETTINGS, column));
+    m_sqlQuery.addBindValue(key);
+    m_sqlQuery.addBindValue(jsonValue);
+    if (!m_sqlQuery.exec()) {
+        qWarning() << Q_FUNC_INFO << m_sqlQuery.lastError();
         return false;
     }
 
@@ -81,10 +77,11 @@ QVariant SettingsSql::getValue(const QString &key)
 {
     QVariant retValue;
 
-    QString cmd = QString("SELECT * FROM %1 WHERE key='%2';").arg(TABLE_NAME_SETTINGS).arg(key);
-    if (!m_sqlQuery.exec(cmd)) {
-        qDebug() << Q_FUNC_INFO << m_sqlQuery.lastError();
-        return false;
+    m_sqlQuery.prepare(QString("SELECT * FROM %1 WHERE key=?;").arg(TABLE_NAME_SETTINGS));
+    m_sqlQuery.addBindValue(key);
+    if (!m_sqlQuery.exec()) {
+        qWarning() << Q_FUNC_INFO << m_sqlQuery.lastError();
+        return retValue;
     }
 
     int count = 0;

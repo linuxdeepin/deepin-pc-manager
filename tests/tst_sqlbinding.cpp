@@ -1,0 +1,136 @@
+// SPDX-FileCopyrightText: 2026 UnionTech Software Technology Co., Ltd.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "securitypkgnamesql.h"
+#include "trashcleanuninstallappsql.h"
+
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QtTest>
+
+typedef QMap<QString, QString> StringMap;
+
+class TestAppSql : public TrashCleanUninstallAppSql
+{
+public:
+    explicit TestAppSql(const QString &path)
+        : m_path(path)
+    {
+    }
+
+    QString getDBPath() override { return m_path; }
+
+private:
+    QString m_path;
+};
+
+class TestSqlBinding : public QObject
+{
+    Q_OBJECT
+
+private:
+    QTemporaryDir m_dir;
+
+    // app id -> app name
+    static StringMap records(TrashCleanUninstallAppSql &sql)
+    {
+        StringMap result;
+        QObject context;
+        connect(&sql,
+                &TrashCleanUninstallAppSql::sendQueryResultSignal,
+                &context,
+                [&](const QVariantList &rows) {
+                    for (const QVariant &row : rows) {
+                        result.insert(row.toStringList().value(0), row.toStringList().value(1));
+                    }
+                });
+        sql.executeCmd(TrashCleanUninstallAppSql::GET_ALL_RECORDS);
+        return result;
+    }
+
+private Q_SLOTS:
+    void initTestCase() { QVERIFY(m_dir.isValid()); }
+
+    void appRecordsKeepTextAsIs_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QString>("name");
+        QTest::newRow("plain") << "firefox" << "Firefox";
+        QTest::newRow("quote") << "o'hara" << "O'Hara's app";
+        QTest::newRow("sql") << "x'); drop table uninstallAppinfo; --" << "' or '1'='1";
+        QTest::newRow("place markers") << "%1 %2" << "? :name %1";
+        QTest::newRow("empty name") << "noname" << "";
+        QTest::newRow("null name") << "noname" << QString();
+        QTest::newRow("unicode") << "电脑管家" << "Gestión ñ";
+    }
+
+    void appRecordsKeepTextAsIs()
+    {
+        QFETCH(QString, id);
+        QFETCH(QString, name);
+        TestAppSql sql(m_dir.filePath(QString("apps-%1.db").arg(QTest::currentDataTag())));
+        QVERIFY(sql.init());
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { "other", "Other" });
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { id, name });
+        QCOMPARE(records(sql), (StringMap{ { "other", "Other" }, { id, name } }));
+
+        sql.executeCmd(TrashCleanUninstallAppSql::DELETE_A_RECORD, { id });
+        QCOMPARE(records(sql), (StringMap{ { "other", "Other" } }));
+    }
+
+    void deleteOnlyMatchesTheWholeId()
+    {
+        TestAppSql sql(m_dir.filePath("delete.db"));
+        QVERIFY(sql.init());
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { "a", "A" });
+        sql.executeCmd(TrashCleanUninstallAppSql::DELETE_A_RECORD, { "x' or '1'='1" });
+        QCOMPARE(records(sql).size(), 1);
+    }
+
+    void wrongParametersAreIgnored()
+    {
+        TestAppSql sql(m_dir.filePath("params.db"));
+        QVERIFY(sql.init());
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { "a" });
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { "", "A" });
+        QVERIFY(records(sql).isEmpty());
+    }
+
+    void packageFilesKeepTextAsIs()
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "packages");
+        db.setDatabaseName(m_dir.filePath("packages.db"));
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec("create table package_binary_file (binaryPath, packageName)"));
+
+        const StringMap files{ { "/usr/share/it's %1.txt", "one" },
+                               { "/usr/bin/plain", "one" },
+                               { "/usr/bin/two", "t'wo" } };
+        SecurityPkgNameSql sql(db);
+        sql.insertPackageLinkInfo(files);
+        QCOMPARE(packageFiles(query), files);
+
+        sql.deletePackageLinkInfo("x' or '1'='1");
+        QCOMPARE(packageFiles(query), files);
+        sql.deletePackageLinkInfo("t'wo");
+        QCOMPARE(packageFiles(query).size(), 2);
+    }
+
+private:
+    static StringMap packageFiles(QSqlQuery &query)
+    {
+        StringMap result;
+        query.exec("select binaryPath, packageName from package_binary_file");
+        while (query.next()) {
+            result.insert(query.value(0).toString(), query.value(1).toString());
+        }
+        return result;
+    }
+};
+
+QTEST_GUILESS_MAIN(TestSqlBinding)
+
+#include "tst_sqlbinding.moc"
