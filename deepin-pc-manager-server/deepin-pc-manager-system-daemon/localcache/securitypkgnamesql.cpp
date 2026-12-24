@@ -9,6 +9,19 @@
 #include <QFileInfo>
 #include <QProcess>
 
+#include <algorithm>
+
+// 是否为应用相关目录下的文件
+static bool isApplicationPath(const QString &path)
+{
+    static const QStringList dirs = {
+        "/usr/bin/", "/usr/local/bin/", "/usr/share/", "/usr/sbin/", "/opt/apps/"
+    };
+    return std::any_of(dirs.begin(), dirs.end(), [&path](const QString &dir) {
+        return path.startsWith(dir);
+    });
+}
+
 SecurityPkgNameSql::SecurityPkgNameSql(QSqlDatabase db, QObject *parent)
     : QObject(parent)
     , m_db(db)
@@ -136,24 +149,19 @@ void SecurityPkgNameSql::queryPackageInfo(const QString szPackageName)
     if (szPackageName == "")
         return;
 
-    QProcess *processSSH = new QProcess(this);
-    processSSH->start(
-        "dpkg",
-        { "-L",
-          szPackageName,
-          " | grep \"/usr/bin\\|/usr/local/bin\\|/usr/share\\|/usr/sbin\\|/opt/apps\"" });
-    processSSH->waitForStarted();
-    processSSH->waitForFinished();
-    QString sProcessResultPath =
-        QString::fromLocal8Bit(processSSH->readAllStandardOutput()).trimmed();
-    processSSH->close();
-    processSSH->deleteLater();
+    QProcess process;
+    process.start("dpkg", { "-L", szPackageName });
+    process.waitForFinished();
+    const QString sProcessResultPath = QString::fromLocal8Bit(process.readAllStandardOutput());
 
-    QStringList sPkgInfoList;
-    sPkgInfoList = sProcessResultPath.split('\n');
+    const QStringList sPkgInfoList = sProcessResultPath.split('\n');
     // 将包名以及相关联文件插入数据库
     for (int i = 0; i < sPkgInfoList.count(); ++i) {
         QString sPkgInfo = sPkgInfoList.at(i);
+        // 只记录应用相关目录下的文件
+        if (!isApplicationPath(sPkgInfo)) {
+            continue;
+        }
         QFileInfo temDir(sPkgInfo);
         QString sSuffix = temDir.completeSuffix();
         // 过滤无关文件

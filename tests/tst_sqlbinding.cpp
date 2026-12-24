@@ -134,6 +134,38 @@ private Q_SLOTS:
         QCOMPARE(QSqlDatabase::connectionNames().size(), before.size());
     }
 
+    void onlyApplicationFilesAreRecorded()
+    {
+        // a fake dpkg that rejects anything but "-L demo"
+        QDir(m_dir.path()).mkdir("bin");
+        QFile dpkg(m_dir.filePath("bin/dpkg"));
+        QVERIFY(dpkg.open(QFile::WriteOnly));
+        dpkg.write("#!/bin/sh\n"
+                   "case \"$1\" in\n"
+                   "--search) echo 'demo: /usr/share/applications/demo.desktop';;\n"
+                   "-L) [ \"$#$2\" = 2demo ] || exit 1\n"
+                   "printf '%s\\n' /. /usr /usr/bin /usr/bin/demo /etc/demo.rules"
+                   " /usr/share/demo/a.txt /usr/share/demo/a.png /usr/lib/usr/bin/x"
+                   " /opt/apps/demo/run;;\n"
+                   "esac\n");
+        dpkg.close();
+        QVERIFY(dpkg.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", QFile::encodeName(m_dir.filePath("bin")) + ":" + path);
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "dpkg");
+        db.setDatabaseName(m_dir.filePath("dpkg.db"));
+        SecurityPkgNameSql sql(db);
+        sql.createPackageLinkTable();
+        qputenv("PATH", path);
+
+        QSqlQuery query(db);
+        QCOMPARE(packageFiles(query),
+                 (StringMap{ { "/usr/bin/demo", "demo" },
+                             { "/usr/share/demo/a.txt", "demo" },
+                             { "/opt/apps/demo/run", "demo" } }));
+    }
+
 private:
     static StringMap packageFiles(QSqlQuery &query)
     {
