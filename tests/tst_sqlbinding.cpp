@@ -119,6 +119,21 @@ private Q_SLOTS:
         QCOMPARE(packageFiles(query).size(), 2);
     }
 
+    void connectionsAreRemoved()
+    {
+        const QStringList before = QSqlDatabase::connectionNames();
+        for (int i = 0; i < 3; ++i) {
+            TestAppSql sql(m_dir.filePath("connections.db"));
+            QVERIFY(sql.init());
+            QCOMPARE(QSqlDatabase::connectionNames().size(), before.size() + 1);
+        }
+        {
+            TestAppSql sql(m_dir.filePath("missing/connections.db"));
+            QVERIFY(!sql.init());
+        }
+        QCOMPARE(QSqlDatabase::connectionNames().size(), before.size());
+    }
+
 private:
     static StringMap packageFiles(QSqlQuery &query)
     {

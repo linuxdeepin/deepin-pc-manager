@@ -20,9 +20,12 @@ DefenderDatabaseOperationBase::DefenderDatabaseOperationBase(QObject *parent)
 
 DefenderDatabaseOperationBase::~DefenderDatabaseOperationBase()
 {
-    if (m_db.isOpen()) {
-        m_query.finish();
-        m_db.close();
+    // 移除连接前必须先释放所有使用它的对象
+    m_query = QSqlQuery();
+    m_db = QSqlDatabase();
+    // 仅移除自动生成的连接，派生类指定的连接可能被共用
+    if (!m_connName.isEmpty()) {
+        QSqlDatabase::removeDatabase(m_connName);
     }
 }
 
