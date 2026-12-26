@@ -1,9 +1,11 @@
-// Copyright (C) 2019 ~ 2022 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2019-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "syscheckadaptormodel.h"
+
+#include "diskhealth.h"
 
 #include <QProcess>
 
@@ -59,10 +61,12 @@ void SysCheckAdaptorModel::startDiskExam()
     QStandardItem *diskItem = m_resultItems[SysCheckItemID::Disk];
     diskItem->setData(SysCheckItemID::Disk, CheckResultModelRole::ID);
 
-    if (m_model->isDiskManagerInterValid()) {
-        m_isDiskNormal = m_model->getDiskStatus();
+    // 没有磁盘报告健康状态时隐藏该项，不能显示为正常
+    const DiskHealth::State health = DiskHealth::check();
+    m_isDiskNormal = health != DiskHealth::Failing;
+    if (health != DiskHealth::Unknown) {
         diskItem->setData(CheckProgressStatus::Success, CheckResultModelRole::CheckProgressFlag);
-        diskItem->setData(m_isDiskNormal != true, CheckResultModelRole::IsIssueHappen);
+        diskItem->setData(!m_isDiskNormal, CheckResultModelRole::IsIssueHappen);
         diskItem->setData(m_isDiskNormal, CheckResultModelRole::Details);
         diskItem->setData(false, CheckResultModelRole::IsIgnored);
     } else {
@@ -243,8 +247,9 @@ void SysCheckAdaptorModel::onSysVersionCheckTimeout()
 
 void SysCheckAdaptorModel::fixDisk()
 {
-    QProcess::startDetached("deepin-diskmanager", {});
-    m_model->addSecurityLog(KDiskChecked);
+    if (QProcess::startDetached("deepin-diskmanager", {})) {
+        m_model->addSecurityLog(KDiskChecked);
+    }
 }
 
 void SysCheckAdaptorModel::fixTrash()

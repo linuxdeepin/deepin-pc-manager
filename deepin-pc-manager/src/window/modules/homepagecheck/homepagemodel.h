@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -66,11 +66,6 @@ public:
 
     // 设置是否处于垃圾文件检测中
     inline void SetTrashChecking(bool checking) { m_trashChecking = checking; }
-
-    // 磁盘管理器 是否已安装
-    bool isDiskManagerInterValid();
-    // 获取磁盘状态
-    bool getDiskStatus();
 
     // 设置是否处于磁盘检测中
     inline void SetDiskChecking(bool checking) { m_diskChecking = checking; }
@@ -139,8 +134,6 @@ private:
     DBusInvokerInterface *m_defenderWindowInvokerInter;
     // 同步助手dbus服务，用于查询是否处于开发者模式
     DBusInvokerInterface *m_helperInvokerInter;
-    // 磁盘管理dbus服务
-    DBusInvokerInterface *m_diskManagerInvokerInter;
     // 流量监控系统dbus服务
     DBusInvokerInterface *m_netFlowMonitorInvokerInter;
     DBusInvokerInterface *m_langSelectInvokerInter;
