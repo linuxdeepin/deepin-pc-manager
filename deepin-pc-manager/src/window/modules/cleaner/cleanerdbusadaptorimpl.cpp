@@ -1,5 +1,5 @@
 // Copyright (C) 2021 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -12,6 +12,7 @@ CleanerDBusAdaptorImpl::CleanerDBusAdaptorImpl(QObject *parent)
     : QObject(parent)
     , m_dataInterFaceServer(nullptr)
     , m_monitorInterFaceServer(nullptr)
+    , m_systemDaemonInter(nullptr)
 {
     m_dataInterFaceServer =
         InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.session.daemon",
@@ -23,6 +24,13 @@ CleanerDBusAdaptorImpl::CleanerDBusAdaptorImpl(QObject *parent)
         InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.MonitorNetFlow",
                                                     "/com/deepin/pc/manager/MonitorNetFlow",
                                                     "com.deepin.pc.manager.MonitorNetFlow",
+                                                    ConnectType::SYSTEM,
+                                                    this);
+
+    m_systemDaemonInter =
+        InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.system.daemon",
+                                                    "/com/deepin/pc/manager/system/daemon",
+                                                    "com.deepin.pc.manager.system.daemon",
                                                     ConnectType::SYSTEM,
                                                     this);
 
@@ -129,7 +137,7 @@ void CleanerDBusAdaptorImpl::SetValueToGSettings(const QString &key, const QStri
 
 void CleanerDBusAdaptorImpl::DeleteSpecifiedAppUninstallInfo(const QString &pkgName)
 {
-    if (m_monitorInterFaceServer) {
-        DBUS_NOBLOCK_INVOKE(m_monitorInterFaceServer, "DeleteUninstalledAppRecord", pkgName);
+    if (m_systemDaemonInter && !pkgName.isEmpty()) {
+        DBUS_NOBLOCK_INVOKE(m_systemDaemonInter, "DeleteUninstalledAppRecord", pkgName);
     }
 }

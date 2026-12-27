@@ -1,5 +1,5 @@
 // Copyright (C) 2021 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -40,6 +40,7 @@ private:
     // 后台服务接口
     DBusInvokerInterface *m_dataInterFaceServer;
     DBusInvokerInterface *m_monitorInterFaceServer;
+    DBusInvokerInterface *m_systemDaemonInter;
     SettingsInvokerInterface *m_gsettings;
 
 private:
