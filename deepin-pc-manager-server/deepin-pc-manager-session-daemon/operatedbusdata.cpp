@@ -20,6 +20,8 @@
 // 授权
 #include "window/modules/authority/defenderauthoritywrapper.h"
 
+#include "window/modules/common/backgroundtask.h"
+
 // 悬浮框
 #include "window/modules/hoverballs/hoverballsdlg.h"
 
@@ -29,10 +31,8 @@
 
 #include <QDBusContext>
 #include <QDebug>
-#include <QEventLoop>
 #include <QGSettings>
 #include <QSysInfo>
-#include <QtConcurrent>
 
 #define Action_Flag_Disable 0 // 状态标志 - 不允许
 #define Action_Flag_Enable 1 // 状态标志 - 允许
@@ -58,6 +58,33 @@ bool isFileinRegexpList(QString file, QStringList filter)
         }
     }
     return false;
+}
+
+// 递归函数-获取目录下所有文件
+static void scanFile(const QString &path, QStringList &fileList)
+{
+    QFileInfo info(path);
+    if (info.isFile()) {
+        fileList.append(info.absoluteFilePath());
+    } else if (info.isDir()) {
+        QDir dir(path);
+        for (const QFileInfo &i :
+             dir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files | QDir::Dirs | QDir::Hidden
+                               | QDir::NoSymLinks)) {
+            // 递归扫描目录内容
+            scanFile(i.absoluteFilePath(), fileList);
+        }
+    }
+}
+
+// 获取用户目录下若干子路径中的所有文件
+static QStringList scanHomePaths(const QStringList &paths)
+{
+    QStringList fileList;
+    for (const QString &path : paths) {
+        scanFile(QDir::homePath() + path, fileList);
+    }
+    return fileList;
 }
 
 // 合法调用进程路径列表
@@ -265,36 +292,38 @@ void OperateDBusData::refreshData(bool bAdd, QString sID)
 // 垃圾清理 - 回收站
 QStringList OperateDBusData::GetTrashInfoList()
 {
-    // 获取回收站目录下所有文件
-    m_fileList.clear();
-    QEventLoop loop;
-    QtConcurrent::run([&] {
-        QThread::msleep(50);
-        scanFile(QDir::homePath() + CLEANER_SYSTEM_TRASH_PATH);
-        loop.exit();
-    });
-    loop.exec();
+    CleanerSum sum;
+    return scanTrash(sum);
+}
 
-    foreach (const QString &file, m_fileList) {
-        QFileInfo info(file);
-        m_dbCleanerSum += info.size();
-        m_fileListSum.append(file);
+QStringList OperateDBusData::scanTrash(CleanerSum &sum)
+{
+    // 获取回收站目录下所有文件
+    const QStringList fileList =
+        waitInBackground([] { return scanHomePaths({ CLEANER_SYSTEM_TRASH_PATH }); });
+
+    for (const QString &file : fileList) {
+        sum.size += QFileInfo(file).size();
     }
-    return m_fileList;
+    sum.files.append(fileList);
+    return fileList;
 }
 
 // 垃圾清理 - 日志
 QStringList OperateDBusData::GetLogInfoList()
 {
-    // 获取回收站目录下所有文件
-    m_fileList.clear();
-    QEventLoop loop;
-    QtConcurrent::run([&] {
-        QThread::msleep(50);
-        scanFile(CLEANER_SYSTEM_LOG_PATH);
-        loop.exit();
+    CleanerSum sum;
+    return scanLogs(sum);
+}
+
+QStringList OperateDBusData::scanLogs(CleanerSum &sum)
+{
+    // 获取日志目录下所有文件
+    const QStringList fileList = waitInBackground([] {
+        QStringList files;
+        scanFile(CLEANER_SYSTEM_LOG_PATH, files);
+        return files;
     });
-    loop.exec();
 
     // 系统日志过滤掉白名单
     double sizeCounter = 0.0;
@@ -315,7 +344,7 @@ QStringList OperateDBusData::GetLogInfoList()
     const QJsonArray &apps = object.value("whitepaths").toArray();
 
     // 判断是否该目录下文件是否加入到白名单，如果加入，直接跳过
-    foreach (const QString &file, m_fileList) {
+    foreach (const QString &file, fileList) {
         if (file.isEmpty()) {
             break;
         }
@@ -346,8 +375,8 @@ QStringList OperateDBusData::GetLogInfoList()
 
     // 仅超过100M时对系统日志提供清理
     if (sizeCounter > MIN_SYSTEM_LOG_SIZE_TO_CLEAN) {
-        m_fileListSum.append(sPathList);
-        m_dbCleanerSum += sizeCounter;
+        sum.files.append(sPathList);
+        sum.size += sizeCounter;
     } else {
         sPathList.clear();
     }
@@ -359,16 +388,17 @@ QStringList OperateDBusData::GetLogInfoList()
 // 应用laststore接口,获取可以安全删除的deb包路径
 QStringList OperateDBusData::GetCacheInfoList()
 {
+    CleanerSum sum;
+    return scanCache(sum);
+}
+
+QStringList OperateDBusData::scanCache(CleanerSum &sum)
+{
     QStringList debFileList;
-    QString debJsonStr;
-    QEventLoop loop;
-    QtConcurrent::run([&] {
-        QThread::msleep(50);
+    const QString debJsonStr = waitInBackground([this] {
         QDBusMessage msg = DBUS_BLOCK_INVOKE(m_managerInter, "GetArchivesInfo");
-        debJsonStr = QDBusReply<QString>(msg).value();
-        loop.exit();
+        return QDBusReply<QString>(msg).value();
     });
-    loop.exec();
 
     QJsonParseError err;
     QJsonObject object = QJsonDocument::fromJson(debJsonStr.toUtf8(), &err).object();
@@ -397,8 +427,8 @@ QStringList OperateDBusData::GetCacheInfoList()
         QFileInfo info(debFilePath);
         if (info.exists()) {
             debFileList.append(debFilePath);
-            m_fileListSum.append(debFilePath);
-            m_dbCleanerSum += info.size();
+            sum.files.append(debFilePath);
+            sum.size += info.size();
         }
     }
 
@@ -422,8 +452,8 @@ QStringList OperateDBusData::GetCacheInfoList()
         QFileInfo info(debFilePath);
         if (info.exists()) {
             debFileList.append(debFilePath);
-            m_fileListSum.append(debFilePath);
-            m_dbCleanerSum += info.size();
+            sum.files.append(debFilePath);
+            sum.size += info.size();
         }
     }
 
@@ -433,16 +463,7 @@ QStringList OperateDBusData::GetCacheInfoList()
 // 垃圾清理 - 痕迹
 QStringList OperateDBusData::GetHistoryInfoList()
 {
-    // 统计清理文件大小和路径
-    QFileInfo info(QDir::homePath() + CLEANER_SYSTEM_HISTORY_PATH);
-    m_dbCleanerSum += info.size();
-    m_fileListSum.append(info.absoluteFilePath());
-
-    // 获取回收站目录下所有文件
-    m_fileList.clear();
-    scanFile(QDir::homePath() + CLEANER_SYSTEM_HISTORY_PATH);
-
-    return m_fileList;
+    return scanHomePaths({ CLEANER_SYSTEM_HISTORY_PATH });
 }
 
 // 浏览器cookies
@@ -450,7 +471,6 @@ QStringList OperateDBusData::GetHistoryInfoList()
 QString OperateDBusData::GetBrowserCookiesInfoList()
 {
     QJsonDocument appInfoDoc;
-    QJsonArray appInfoForUI;
 
     TrashCleanBrowserInfoFilter filter;
 
@@ -461,31 +481,22 @@ QString OperateDBusData::GetBrowserCookiesInfoList()
 
     TrashCleanAppList appList = filter.ToList();
 
-    QEventLoop loop;
-    QtConcurrent::run([&] {
-        QThread::msleep(50);
+    const QJsonArray appInfoForUI = waitInBackground([&appList] {
+        QJsonArray result;
         foreach (const auto &app, appList) {
             QJsonObject cookiesInfo;
 
-            m_fileList.clear();
-            // 在目录下获取文件路径
-            foreach (const auto &dir, app.browserCookiesPaths) {
-                scanFile(QDir::homePath() + dir);
-            }
             // 填充cookies路径
             QJsonArray cookies;
-            foreach (const auto &cookiesFile, m_fileList) {
+            foreach (const auto &cookiesFile, scanHomePaths(app.browserCookiesPaths)) {
                 cookies.insert(0, QJsonValue(cookiesFile));
             }
             cookiesInfo[CLEANER_APP_NAME] = app.appDisplayName;
             cookiesInfo[CLEANER_BROWSER_COOKIES_PATH] = cookies;
-
-            m_fileList.clear();
-            appInfoForUI.insert(0, cookiesInfo);
+            result.insert(0, cookiesInfo);
         }
-        loop.exit();
+        return result;
     });
-    loop.exec();
 
     QJsonObject root;
     root.insert(CLEANER_BROWSER_JSON_NAME, appInfoForUI);
@@ -497,6 +508,12 @@ QString OperateDBusData::GetBrowserCookiesInfoList()
 // 重构,以结构体返回
 // 由于应用存在层次关系，此处返回json字符串以记录层次
 QString OperateDBusData::GetAppTrashInfoList()
+{
+    CleanerSum sum;
+    return scanApps(sum);
+}
+
+QString OperateDBusData::scanApps(CleanerSum &sum)
 {
     // 通过过滤器获取应用配置
     QJsonArray appInfoForUI; // 发给前端的json内容
@@ -510,11 +527,11 @@ QString OperateDBusData::GetAppTrashInfoList()
 
     // 由于另外模块中使用double型作为大小值类型。此处也使用double
     // 该map用于元素自动排序
-    QMultiMap<qint64, QJsonObject> appTrashMap;
+    typedef QMultiMap<qint64, QJsonObject> AppTrashMap;
 
-    QEventLoop loop;
-    QtConcurrent::run([&] {
-        QThread::msleep(50);
+    // 等待期间只有后台线程访问sum
+    const AppTrashMap appTrashMap = waitInBackground([&appList, &sum] {
+        AppTrashMap result;
         foreach (const auto &app, appList) {
             QJsonObject appInfo;
             qint64 appTrashSize = 0;
@@ -528,15 +545,9 @@ QString OperateDBusData::GetAppTrashInfoList()
                 whiteList.append(filterItem);
             }
 
-            m_fileList.clear();
-            // 在目录下获取cache文件路径
-            foreach (const auto &cacheDir, app.appCachePaths) {
-                QString path = cacheDir;
-                scanFile(QDir::homePath() + path);
-            }
             // 填充JSON cache路径
             QJsonArray cache;
-            foreach (const auto &cacheFile, m_fileList) {
+            foreach (const auto &cacheFile, scanHomePaths(app.appCachePaths)) {
                 // 如果在白名单中，跳过
                 if (isFileinRegexpList(cacheFile, whiteList)) {
                     continue;
@@ -545,7 +556,7 @@ QString OperateDBusData::GetAppTrashInfoList()
                 QFileInfo info(cacheFile);
                 if (info.exists()) {
                     appTrashSize += info.size();
-                    m_fileListSum.append(cacheFile);
+                    sum.files.append(cacheFile);
                 }
             }
 
@@ -560,22 +571,16 @@ QString OperateDBusData::GetAppTrashInfoList()
                 if (info.exists()) {
                     cache.insert(0, QJsonValue(fileName));
                     appTrashSize += info.size();
-                    m_fileListSum.append(fileName);
+                    sum.files.append(fileName);
                 }
             }
 
             appInfo[CLEANER_APP_CACHE_PATH] = cache;
-            m_fileList.clear();
-
-            foreach (const auto &configDir, app.appConfigPaths) {
-                scanFile(QDir::homePath() + configDir);
-            }
-
             QJsonArray config;
             if (!app.isInstalled) {
                 // 填充config路径
 
-                foreach (const auto &configFile, m_fileList) {
+                foreach (const auto &configFile, scanHomePaths(app.appConfigPaths)) {
                     // 如果在白名单中，跳过
                     if (isFileinRegexpList(configFile, whiteList)) {
                         continue;
@@ -587,7 +592,7 @@ QString OperateDBusData::GetAppTrashInfoList()
                         QFileInfo info(configFile);
                         if (info.exists()) {
                             appTrashSize += info.size();
-                            m_fileListSum.append(configFile);
+                            sum.files.append(configFile);
                         }
                     }
                 }
@@ -596,13 +601,12 @@ QString OperateDBusData::GetAppTrashInfoList()
 
             // 通过MAP进行升序排列
             // 存在同样大小的项，不要使用insert()
-            appTrashMap.insert(appTrashSize, appInfo);
+            result.insert(appTrashSize, appInfo);
 
-            m_dbCleanerSum += appTrashSize;
+            sum.size += appTrashSize;
         }
-        loop.exit();
+        return result;
     });
-    loop.exec();
 
     foreach (auto it, appTrashMap) {
         // 降序
@@ -617,40 +621,18 @@ QString OperateDBusData::GetAppTrashInfoList()
     return QString(appInfoDoc.toJson());
 }
 
-// 获取单个文件的大小，同时记录文件总数
-void OperateDBusData::scanFile(const QString &path)
+// 首页体检垃圾清理项
+OperateDBusData::CleanerSum OperateDBusData::getCleanerSum()
 {
-    QFileInfo info(path);
-    if (info.exists()) {
-        if (info.isFile()) {
-            // 用户显示在主界面的标题内容，由于文件路径是同检查项层次决定的，所以不需要该文件的路径信息
-            QString abpath = info.absoluteFilePath();
-            m_fileList.append(abpath);
-        } else if (info.isDir()) {
-            QDir dir(path);
-            for (const QFileInfo &i :
-                 dir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files | QDir::Dirs | QDir::Hidden
-                                   | QDir::NoSymLinks)) {
-                // 递归扫描目录内容
-                scanFile(i.absoluteFilePath());
-            }
-        }
-    }
-}
-
-// 首页体检垃圾清理项大小
-double OperateDBusData::GetCleanerSum()
-{
-    m_dbCleanerSum = 0.00;
-    m_fileListSum.clear();
+    CleanerSum sum;
 
     // 获取垃圾清理项
-    GetTrashInfoList();
-    GetLogInfoList();
-    GetCacheInfoList();
-    GetAppTrashInfoList();
+    scanTrash(sum);
+    scanLogs(sum);
+    scanCache(sum);
+    scanApps(sum);
 
-    return m_dbCleanerSum;
+    return sum;
 }
 
 // 首页体检清理所有垃圾
@@ -684,9 +666,9 @@ void OperateDBusData::DeleteAllCleaner()
 // 请求开始垃圾文件扫描
 void OperateDBusData::RequestStartTrashScan()
 {
-    GetCleanerSum();
-    m_homepageCleanerResultFileList = m_fileListSum;
-    m_homepageCleanerResultSize = m_dbCleanerSum;
+    const CleanerSum sum = getCleanerSum();
+    m_homepageCleanerResultFileList = sum.files;
+    m_homepageCleanerResultSize = sum.size;
 
     // 发送扫描结果
     Q_EMIT TrashScanFinished(m_homepageCleanerResultSize);
