@@ -1,5 +1,5 @@
-// Copyright (C) 2019 ~ 2021 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2019-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -28,6 +28,6 @@ public Q_SLOTS:
     void onValueChanged(const QString &key, const QDBusVariant &value);
 
 private:
-    DBusInvokerInterface *m_netMonitorDBusInvoker;
+    DBusInvokerInterface *m_systemDaemonInvoker;
 };
 } // namespace def

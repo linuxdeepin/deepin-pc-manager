@@ -1,5 +1,5 @@
-// Copyright (C) 2019 ~ 2021 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2019-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -12,16 +12,16 @@
 namespace def {
 SystemSettings::SystemSettings(QObject *parent)
     : QObject(parent)
-    , m_netMonitorDBusInvoker(nullptr)
+    , m_systemDaemonInvoker(nullptr)
 {
-    m_netMonitorDBusInvoker =
-        InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.MonitorNetFlow",
-                                                    "/com/deepin/pc/manager/MonitorNetFlow",
-                                                    "com.deepin.pc.manager.MonitorNetFlow",
+    m_systemDaemonInvoker =
+        InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.system.daemon",
+                                                    "/com/deepin/pc/manager/system/daemon",
+                                                    "com.deepin.pc.manager.system.daemon",
                                                     ConnectType::SYSTEM,
                                                     this);
 
-    m_netMonitorDBusInvoker->Connect("SysSettingValueChanged",
+    m_systemDaemonInvoker->Connect("SysSettingValueChanged",
                                      this,
                                      SLOT(onValueChanged(QString, QDBusVariant)));
 }
@@ -35,14 +35,14 @@ bool SystemSettings::setValue(const QString &key, const QVariant &value)
     // 装载到QVariant
     QVariant var;
     var.setValue(dbusVar);
-    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_netMonitorDBusInvoker, "SetSysSettingValue", key, var);
+    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_systemDaemonInvoker, "SetSysSettingValue", key, var);
     GET_MESSAGE_VALUE(bool, ret, msg);
     return ret;
 }
 
 QVariant SystemSettings::getValue(const QString &key)
 {
-    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_netMonitorDBusInvoker, "GetSysSettingValue", key);
+    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_systemDaemonInvoker, "GetSysSettingValue", key);
     GET_MESSAGE_VALUE(QDBusVariant, valueDBusVar, msg);
     return valueDBusVar.variant();
 }

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+# SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -49,3 +49,9 @@ add_compile_definitions(QMAKE_VERSION="${VERSION}")
 
 add_subdirectory(deepin-pc-manager)
 add_subdirectory(deepin-pc-manager-server)
+
+option(ENABLE_TESTS "Build unit tests" OFF)
+if(ENABLE_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()

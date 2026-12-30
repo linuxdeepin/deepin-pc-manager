@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+# SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -10,7 +10,7 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 # 若目标库安装了.cmake文件，则可以直接使用find_package
 find_package(PkgConfig REQUIRED)
 # 若目标库未安装.cmake文件，但是安装了.pc文件，则可以使用pkgconfig
-# pkg_check_modules(GSettings REQUIRED IMPORTED_TARGET gsettings-qt)
+pkg_check_modules(GSettings REQUIRED IMPORTED_TARGET gsettings-qt)
 pkg_check_modules(PolkitQt REQUIRED IMPORTED_TARGET polkit-qt5-1)
 
 find_package(QT NAMES Qt5 REQUIRED COMPONENTS Core)
@@ -53,7 +53,7 @@ target_include_directories(${BIN_NAME} PUBLIC
   Qt${QT_VERSION_MAJOR}::Widgets
   Qt${QT_VERSION_MAJOR}::Concurrent
   Dtk::Widget
-  # PkgConfig::GSettings
+  PkgConfig::GSettings
   PkgConfig::PolkitQt
   src/
 )
@@ -65,7 +65,7 @@ target_link_libraries(${BIN_NAME} PRIVATE
   Qt${QT_VERSION_MAJOR}::Widgets
   Qt${QT_VERSION_MAJOR}::Concurrent
   Dtk::Widget
-  # PkgConfig::GSettings
+  PkgConfig::GSettings
   PkgConfig::PolkitQt
 )
 

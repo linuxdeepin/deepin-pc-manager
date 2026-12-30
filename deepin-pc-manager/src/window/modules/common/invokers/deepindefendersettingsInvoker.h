@@ -1,5 +1,5 @@
 // Copyright (C) 2021 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,6 +9,7 @@
 #include "invokerinterface.h"
 
 #include <QObject>
+#include <QStringList>
 
 class QGSettings;
 
@@ -27,7 +28,10 @@ public:
     virtual void Reset(const QString &key) override;
 
 private:
-    QGSettings *m_settings;
+    bool hasKey(const QString &key) const;
+
+    QGSettings *m_settings; // schema未安装时为空
+    QStringList m_keys;
 
     // 禁用拷贝构造，没有这种操作的必要，并且会增加资源控制的麻烦
     DeepinDefenderSettingsInvoker(DeepinDefenderSettingsInvoker &);
