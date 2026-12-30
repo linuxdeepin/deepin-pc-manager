@@ -1,5 +1,5 @@
 // Copyright (C) 2020 ~ 2022 Uniontech Software Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -48,7 +48,7 @@ DefSecurityToolsBusLineMgr::DefSecurityToolsBusLineMgr(QObject *pParent)
 
 DefSecurityToolsBusLineMgr::~DefSecurityToolsBusLineMgr()
 {
-    if (!m_pAuthorityCheckObj) {
+    if (m_pAuthorityCheckObj) {
         m_pAuthorityCheckObj->deleteLater();
         m_pAuthorityCheckObj = nullptr;
     }
