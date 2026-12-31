@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -26,7 +26,6 @@ HomePageModel::HomePageModel(QObject *parent)
     , m_defenderDataInvokerInter(nullptr)
     , m_controlCenterInvokerInter(nullptr)
     , m_helperInvokerInter(nullptr)
-    , m_diskManagerInvokerInter(nullptr)
     , m_netFlowMonitorInvokerInter(nullptr)
     , m_securityCenterInter(nullptr)
     , m_sysUpdaterModel(nullptr)
@@ -65,13 +64,6 @@ HomePageModel::HomePageModel(QObject *parent)
                                                                        "com.deepin.sync.Helper",
                                                                        ConnectType::SYSTEM,
                                                                        this);
-    // 磁盘管理dbus服务
-    m_diskManagerInvokerInter =
-        InvokerFactory::GetInstance().CreateInvoker("com.deepin.diskmanager",
-                                                    "/com/deepin/diskmanager",
-                                                    "com.deepin.diskmanager",
-                                                    ConnectType::SYSTEM,
-                                                    this);
     // 流量监控系统dbus服务
     m_netFlowMonitorInvokerInter =
         InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.MonitorNetFlow",
@@ -89,9 +81,6 @@ HomePageModel::HomePageModel(QObject *parent)
 
     // 系统更新数据处理对象
     m_sysUpdaterModel = new SysUpdaterModel(this);
-
-    // 预启动磁盘管理器服务，避免磁盘检测时调用接口卡顿
-    DBUS_NOBLOCK_INVOKE(m_diskManagerInvokerInter, "Start");
 
     //// 自启动
     // 更新自启动应用个数
@@ -184,45 +173,6 @@ void HomePageModel::openSysUpdatePage()
     DBUS_NOBLOCK_INVOKE(m_controlCenterInvokerInter, "Show");
     DBUS_NOBLOCK_INVOKE(m_controlCenterInvokerInter, "ShowPage", "update", "");
     addSecurityLog(tr("System updated"));
-}
-
-// 磁盘管理器 是否已安装
-bool HomePageModel::isDiskManagerInterValid()
-{
-    QProcess proc;
-    // 查询是否已经安装 磁盘管理器
-    proc.start("dpkg", { "-s", "deepin-diskmanager" });
-    proc.waitForFinished();
-    QString status = proc.readAllStandardOutput();
-    qInfo() << "[HomePageModel] [isDiskManagerInterValid] disk status " << status;
-
-    // 若返回结果以 "Package: deepin-diskmanager\nStatus: install"，则说明已安装
-    return status.startsWith("Package: deepin-diskmanager\nStatus: install");
-}
-
-// 获取磁盘状态
-bool HomePageModel::getDiskStatus()
-{
-    // 遍历所有磁盘设备路径
-    QDBusMessage msg;
-    msg = DBUS_BLOCK_INVOKE(m_netFlowMonitorInvokerInter, "GetDiskDevicePathList");
-    GET_MESSAGE_VALUE(QStringList, devPaths, msg);
-
-    for (QString devPath : devPaths) {
-        msg = DBUS_BLOCK_INVOKE(m_diskManagerInvokerInter, "onGetDeviceHardStatus", devPath);
-        GET_MESSAGE_VALUE(QString, data, msg);
-
-        // 状态结果转小写
-        QString status = data.toLower();
-        // 若状态为异常，返回false
-        if ("passed" != status) {
-            qWarning() << "[HomePageModel] [getDiskStatus] no passed";
-            return false;
-        }
-    }
-
-    // 所有磁盘正常
-    return true;
 }
 
 // 是否处于开发者模式

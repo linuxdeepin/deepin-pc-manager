@@ -23,6 +23,7 @@ Standards-Version: 4.1.3
 Homepage: https://www.deepin.org
 
 Package: deepin-pc-manager
+Recommends: deepin-diskmanager, udisks2
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
 Description: New deepin defender provide security protection for the system

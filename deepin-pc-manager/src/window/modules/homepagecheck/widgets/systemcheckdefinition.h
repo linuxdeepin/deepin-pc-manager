@@ -1,5 +1,5 @@
-// Copyright (C) 2019 ~ 2022 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2019-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -119,12 +119,12 @@ const QString kOutOfDate = "#FF5C00";
 #define kFIxingText SystemCheckDocument::tr("fixing")
 
 // 以下列表，元素顺序均与6.0需求文档与UI对应
+// 以SysCheckItemID为下标的列表，顺序必须与其一致
 // 注意 SSH检查略过，能窗口中略过检查和隐藏，不要在这里删除代码
 // configuration start
 const QList<QString> kSystemCheckTypeIconList = {
-    "dcc_syscheck_item_antivirus", "dcc_syscheck_item_avupdate", "dcc_syscheck_item_ssh",
-    "dcc_syscheck_item_disk",      "dcc_syscheck_item_garbage",  "dcc_syscheck_item_sysupdate",
-    "dcc_syscheck_item_dev",       "dcc_syscheck_item_autostart"
+    "dcc_syscheck_item_ssh",       "dcc_syscheck_item_disk", "dcc_syscheck_item_garbage",
+    "dcc_syscheck_item_sysupdate", "dcc_syscheck_item_dev",  "dcc_syscheck_item_autostart"
 };
 
 #define kTypename1 SystemCheckDocument::tr("Viruses and Trojans")
@@ -173,9 +173,7 @@ const QList<QString> kSystemCheckTypeIconList = {
 #define kStageinfo8 SystemCheckDocument::tr("Checking startup programs")
 
 // 检查项异常扣分规则
-const QList<int> kIssuePointInfoList{ 30,  // av
-                                      10,  // av version
-                                      5,   // ssh
+const QList<int> kIssuePointInfoList{ 5,   // ssh
                                       15,  // disk
                                       5,   // trash
                                       5,   // system update

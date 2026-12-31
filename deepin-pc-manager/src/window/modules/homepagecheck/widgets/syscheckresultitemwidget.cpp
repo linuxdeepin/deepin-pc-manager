@@ -1,5 +1,5 @@
-// Copyright (C) 2019 ~ 2022 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2019-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,6 +8,7 @@
 #include "systemcheckdefinition.h"
 
 #include <QGridLayout>
+#include <QStandardPaths>
 
 DWIDGET_USE_NAMESPACE
 
@@ -52,6 +53,9 @@ void SysCheckResultItemWidget::onNotifyComplete(SysCheckItemID index, bool isAbn
                 m_statusInfoLabel->setText(SystemCheckHelper::getColoredText(65, kStatusAbnormal3));
             } else if (SysCheckItemID::Disk == m_id) {
                 m_jumpLabel->setText(kJumpLabel4);
+                // 未安装磁盘管理器时没有可跳转的目标
+                m_jumpLabel->setVisible(
+                    !QStandardPaths::findExecutable("deepin-diskmanager").isEmpty());
                 m_statusInfoLabel->setText(SystemCheckHelper::getColoredText(65, kStatusAbnormal4));
             } else if (SysCheckItemID::Trash == m_id) {
                 m_jumpLabel->setText(kJumpLabel5);
@@ -368,6 +372,10 @@ void SysCheckResultItemWidget::setResult(QStandardItem *resultItem)
         this->hide();
         this->setDisabled(true);
         Q_EMIT widgetHidden();
+    } else {
+        // 上次检查时可能被隐藏
+        this->show();
+        this->setDisabled(false);
     }
     //  2 SUCCESS 成功
     bool isIssueFound = resultItem->data(CheckResultModelRole::IsIssueHappen).toBool();
