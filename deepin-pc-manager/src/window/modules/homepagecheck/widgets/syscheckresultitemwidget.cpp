@@ -8,6 +8,7 @@
 #include "systemcheckdefinition.h"
 
 #include <QGridLayout>
+#include <QStandardPaths>
 
 DWIDGET_USE_NAMESPACE
 
@@ -52,6 +53,9 @@ void SysCheckResultItemWidget::onNotifyComplete(SysCheckItemID index, bool isAbn
                 m_statusInfoLabel->setText(SystemCheckHelper::getColoredText(65, kStatusAbnormal3));
             } else if (SysCheckItemID::Disk == m_id) {
                 m_jumpLabel->setText(kJumpLabel4);
+                // 未安装磁盘管理器时没有可跳转的目标
+                m_jumpLabel->setVisible(
+                    !QStandardPaths::findExecutable("deepin-diskmanager").isEmpty());
                 m_statusInfoLabel->setText(SystemCheckHelper::getColoredText(65, kStatusAbnormal4));
             } else if (SysCheckItemID::Trash == m_id) {
                 m_jumpLabel->setText(kJumpLabel5);
