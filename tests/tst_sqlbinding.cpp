@@ -145,7 +145,7 @@ private Q_SLOTS:
                    "--search) echo 'demo: /usr/share/applications/demo.desktop';;\n"
                    "-L) [ \"$#$2\" = 2demo ] || exit 1\n"
                    "printf '%s\\n' /. /usr /usr/bin /usr/bin/demo /etc/demo.rules"
-                   " /usr/share/demo/a.txt /usr/share/demo/a.png /usr/lib/usr/bin/x"
+                   " /usr/share/doc /usr/share/demo/a.txt /usr/share/demo/a.png /usr/lib/usr/bin/x"
                    " /opt/apps/demo/run;;\n"
                    "esac\n");
         dpkg.close();
@@ -155,7 +155,13 @@ private Q_SLOTS:
         qputenv("PATH", QFile::encodeName(m_dir.filePath("bin")) + ":" + path);
         QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "dpkg");
         db.setDatabaseName(m_dir.filePath("dpkg.db"));
+        // rows of an old version, they are replaced even if the package is already known
+        QVERIFY(db.open());
+        QVERIFY(QSqlQuery(db).exec("create table package_binary_file (binaryPath, packageName)"));
         SecurityPkgNameSql sql(db);
+        sql.insertPackageLinkInfo({ { "/.", "demo" }, { "/usr/share/doc", "demo" } });
+        sql.createPackageLinkTable();
+        // nothing to rebuild the second time
         sql.createPackageLinkTable();
         qputenv("PATH", path);
 

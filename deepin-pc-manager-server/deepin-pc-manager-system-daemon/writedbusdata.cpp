@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -81,7 +81,7 @@ bool WriteDBusData::SetSysSettingValue(const QString &key, const QDBusVariant &v
     QVariant lastValueOfKey = m_settingsSql->getValue(key);
     QVariant settingValueOfKey = value.variant();
     bool success = m_settingsSql->setValue(key, settingValueOfKey);
-    if (lastValueOfKey != settingValueOfKey) {
+    if (success && lastValueOfKey != settingValueOfKey) {
         Q_EMIT SysSettingValueChanged(key, value);
         qInfo() << "[WriteDBusData] [SetSysSettingValue] key:" << key
                 << " value:" << value.variant();

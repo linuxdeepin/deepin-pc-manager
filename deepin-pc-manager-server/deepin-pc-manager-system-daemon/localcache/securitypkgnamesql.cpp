@@ -49,6 +49,18 @@ void SecurityPkgNameSql::createPackageLinkTable()
         qDebug() << "pkgName localcachedb exec error" << query.lastError();
     }
 
+    // 旧版本记录了软件包的所有文件和目录，清空后重新生成
+    if (query.exec("select binaryPath from package_binary_file")) {
+        bool isOutdated = false;
+        while (!isOutdated && query.next()) {
+            isOutdated = !isApplicationPath(query.value(0).toString());
+        }
+        query.finish();
+        if (isOutdated && !query.exec("delete from package_binary_file")) {
+            qDebug() << "clear localcachedb error : " << query.lastError();
+        }
+    }
+
     // 查询package_binary_file表中已有的包名
     queryPackageList();
     return;
@@ -163,6 +175,10 @@ void SecurityPkgNameSql::queryPackageInfo(const QString szPackageName)
             continue;
         }
         QFileInfo temDir(sPkgInfo);
+        // dpkg 也会列出目录
+        if (temDir.isDir()) {
+            continue;
+        }
         QString sSuffix = temDir.completeSuffix();
         // 过滤无关文件
         if (sSuffix == "svg" || sSuffix == "png" || sSuffix == "qm" || sSuffix == "htm"
