@@ -545,6 +545,8 @@ QString OperateDBusData::scanApps(CleanerSum &sum)
                 whiteList.append(filterItem);
             }
 
+            // 各项的目录可能互相包含，同一文件只记录一次
+            QSet<QString> appFiles;
             // 填充JSON cache路径
             QJsonArray cache;
             foreach (const auto &cacheFile, scanHomePaths(app.appCachePaths)) {
@@ -552,6 +554,10 @@ QString OperateDBusData::scanApps(CleanerSum &sum)
                 if (isFileinRegexpList(cacheFile, whiteList)) {
                     continue;
                 }
+                if (appFiles.contains(cacheFile)) {
+                    continue;
+                }
+                appFiles.insert(cacheFile);
                 cache.insert(0, QJsonValue(cacheFile));
                 QFileInfo info(cacheFile);
                 if (info.exists()) {
@@ -568,7 +574,8 @@ QString OperateDBusData::scanApps(CleanerSum &sum)
                 }
                 fileName = QDir::homePath() + fileName;
                 QFileInfo info(fileName);
-                if (info.exists()) {
+                if (info.exists() && !appFiles.contains(fileName)) {
+                    appFiles.insert(fileName);
                     cache.insert(0, QJsonValue(fileName));
                     appTrashSize += info.size();
                     sum.files.append(fileName);
@@ -585,6 +592,10 @@ QString OperateDBusData::scanApps(CleanerSum &sum)
                     if (isFileinRegexpList(configFile, whiteList)) {
                         continue;
                     }
+                    if (appFiles.contains(configFile)) {
+                        continue;
+                    }
+                    appFiles.insert(configFile);
                     config.insert(0, QJsonValue(configFile));
 
                     // 卸载残留追加记录
