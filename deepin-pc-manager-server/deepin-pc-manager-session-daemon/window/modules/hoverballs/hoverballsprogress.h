@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2017 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2017-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
@@ -37,6 +37,10 @@ public Q_SLOTS:
 protected:
     void paintEvent(QPaintEvent *) Q_DECL_OVERRIDE;
     void changeEvent(QEvent *e) override;
+    // the water only moves while the mouse is over the ball: moving it all the time keeps a
+    // CPU busy in a window that is always visible
+    void enterEvent(QEvent *e) override;
+    void leaveEvent(QEvent *e) override;
 
 private:
     D_DECLARE_PRIVATE(HoverBallsProgress)

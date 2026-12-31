@@ -144,6 +144,7 @@ void HoverBallsProgress::setValue(int value)
         return;
     }
     d->setValue(value);
+    update();
     Q_EMIT valueChanged();
 }
 
@@ -155,7 +156,11 @@ void HoverBallsProgress::setValue(int value)
 void HoverBallsProgress::setTextVisible(bool visible)
 {
     D_D(HoverBallsProgress);
+    if (d->textVisible == visible) {
+        return;
+    }
     d->textVisible = visible;
+    update();
 }
 
 void HoverBallsProgress::paintEvent(QPaintEvent *)
@@ -174,6 +179,18 @@ void HoverBallsProgress::changeEvent(QEvent *e)
     }
 
     return QWidget::changeEvent(e);
+}
+
+void HoverBallsProgress::enterEvent(QEvent *e)
+{
+    start();
+    QWidget::enterEvent(e);
+}
+
+void HoverBallsProgress::leaveEvent(QEvent *e)
+{
+    stop();
+    QWidget::leaveEvent(e);
 }
 
 void HoverBallsProgressPrivate::resizePixmap(QSize sz)

@@ -31,7 +31,6 @@ void HoverBallsDlg::initUI()
 
     // 悬浮球
     m_waterProgress = new HoverBallsProgress(this);
-    m_waterProgress->start();
     m_waterProgress->setFixedSize(QSize(50, 50));
     layout->addWidget(m_waterProgress);
 
