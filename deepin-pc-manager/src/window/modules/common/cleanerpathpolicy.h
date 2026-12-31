@@ -28,7 +28,8 @@ bool isSystemCleanable(const QString &path,
                        const QStringList &logBases,
                        const QStringList &archiveDirs = defaultArchiveDirs());
 
-// File inside the user's home
+// File inside the user's home, deleted with the privileges of the user. A directory of the home
+// may be a link to another disk (e.g. ~/.cache): the scan does not follow the links below it.
 bool isUserCleanable(const QString &path, const QString &homePath);
 
 } // namespace CleanerPathPolicy

@@ -84,6 +84,14 @@ private Q_SLOTS:
         QVERIFY(!isUserCleanable("/etc/passwd", ""));
     }
 
+    void userCacheInAnotherDisk()
+    {
+        QVERIFY(QDir(m_root).mkpath("home"));
+        QVERIFY(QDir(m_root).mkpath("disk/cache"));
+        QVERIFY(QFile::link(m_root + "/disk/cache", m_root + "/home/.cache"));
+        QVERIFY(isUserCleanable(m_root + "/home/.cache/a", m_root + "/home"));
+    }
+
     void shippedLogList()
     {
         const QStringList bases = loadLogBases(QStringLiteral(CLEANER_WHITE_JSON));
