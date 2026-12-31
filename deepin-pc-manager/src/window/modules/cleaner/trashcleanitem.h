@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -133,6 +133,8 @@ private:
     void scan();
     void resetData();
     void increaseCleanedItemInfo(quint64, int);
+    // 删除本项文件并核对实际结果
+    void removeItemFiles();
 
 private:
     QString m_title;                       // 显示在树上的检查标题

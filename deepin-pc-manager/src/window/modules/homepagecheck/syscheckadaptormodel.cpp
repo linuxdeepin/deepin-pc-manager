@@ -1,5 +1,5 @@
-// Copyright (C) 2019 ~ 2022 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2019-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -353,12 +353,13 @@ void SysCheckAdaptorModel::initConnection()
         Q_EMIT AutoStartExamFinished();
     });
 
-    connect(m_model, &HomePageModel::cleanSelectTrashFinished, this, [this] {
+    connect(m_model, &HomePageModel::cleanSelectTrashFinished, this, [this](double remain) {
         if (!m_resultItems.size()) {
             return;
         }
-        m_totalTrashSize = 0.0;
-        m_resultItems[SysCheckItemID::Trash]->setData(false, CheckResultModelRole::IsIssueHappen);
+        m_totalTrashSize = remain;
+        m_resultItems[SysCheckItemID::Trash]->setData(m_totalTrashSize >= (100 * MB_COUNT),
+                                                      CheckResultModelRole::IsIssueHappen);
         m_resultItems[SysCheckItemID::Trash]->setData(m_totalTrashSize,
                                                       CheckResultModelRole::Details);
         m_fixingItems.removeAll(SysCheckItemID::Trash);

@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -11,6 +11,8 @@
 #include <DGuiApplicationHelper>
 
 #include <QObject>
+
+#include <functional>
 
 class StartupMonitor;
 class DBusInvokerInterface;
@@ -85,7 +87,10 @@ private:
     // 首页体检垃圾清理项大小
     double GetCleanerSum();
     // 首页体检清理所有垃圾
-    void DeleteAllCleaner();
+    void deleteAllCleaner(const std::function<void()> &done);
+    // 删除文件，可能需要用户认证，完成后调用done
+    void deleteFiles(const QStringList &filePaths,
+                     const std::function<void(const QDBusMessage &)> &done);
 
 Q_SIGNALS:
     // 开机自启动管理
@@ -95,7 +100,8 @@ Q_SIGNALS:
     void NotifyAuthFinished();
     void NotifyAuthResult(const QString &, int, bool);
 
-    void CleanSelectTrashFinished();
+    // remain: 未能清理的文件大小，byte
+    void CleanSelectTrashFinished(double remain);
     void TrashScanFinished(double);
 
 private:

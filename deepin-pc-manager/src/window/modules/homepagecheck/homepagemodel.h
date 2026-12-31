@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -121,8 +121,8 @@ Q_SIGNALS:
     void trashScanFinished(const double sum);
     // 请求清理选中的垃圾文件
     void requestCleanSelectTrash();
-    // 清理选中的垃圾文件完成时
-    void cleanSelectTrashFinished();
+    // 清理选中的垃圾文件完成时，remain为未能清理的文件大小
+    void cleanSelectTrashFinished(double remain);
 
 private:
     // 获取允许自启动应用个数

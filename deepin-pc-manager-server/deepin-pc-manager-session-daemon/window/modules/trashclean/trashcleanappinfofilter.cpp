@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2021 Uniontech Software Technology Co.,Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -189,7 +189,13 @@ TrashCleanAppList TrashCleanAppInfoFilter::InitAppData(QString jsonPath)
 // 公有虚方法，以供子类重写
 void TrashCleanAppInfoFilter::MergeAppInfo()
 {
-    MergeInstalledAppInfo(GetInstalledApps());
+    const QMap<QString, QString> installedApps = GetInstalledApps();
+    if (installedApps.isEmpty()) {
+        // 获取失败时无法区分应用是否已卸载，不能把配置目录(如~/.mozilla)当作卸载残留
+        qWarning() << "installed app list unavailable, skip residual files";
+        return;
+    }
+    MergeInstalledAppInfo(installedApps);
     MergeUninstalledAppInfo(GetUnInstalledApps());
 }
 

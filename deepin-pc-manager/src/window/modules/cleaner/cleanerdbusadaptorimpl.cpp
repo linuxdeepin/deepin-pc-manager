@@ -1,5 +1,5 @@
 // Copyright (C) 2021 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,6 +7,9 @@
 
 #include "window/modules/common/gsettingkey.h"
 #include "window/modules/common/invokers/invokerfactory.h"
+
+#include <QDBusPendingCallWatcher>
+#include <QEventLoop>
 
 CleanerDBusAdaptorImpl::CleanerDBusAdaptorImpl(QObject *parent)
     : QObject(parent)
@@ -100,7 +103,15 @@ QString CleanerDBusAdaptorImpl::GetBrowserCookiesInfoList()
 void CleanerDBusAdaptorImpl::DeleteSpecifiedFiles(QStringList paths)
 {
     if (m_dataInterFaceServer) {
-        DBUS_NOBLOCK_INVOKE(m_dataInterFaceServer, "DeleteSpecifiedFiles", paths);
+        // 等待完成后由界面核对实际删除结果
+        // 清理日志可能需要用户输入密码，等待期间界面保持刷新，但不处理用户输入
+        QDBusPendingCallWatcher watcher(
+            m_dataInterFaceServer->InvokeAsync("DeleteSpecifiedFiles", { paths }));
+        QEventLoop loop;
+        connect(&watcher, &QDBusPendingCallWatcher::finished, &loop, &QEventLoop::quit);
+        if (!watcher.isFinished()) {
+            loop.exec(QEventLoop::ExcludeUserInputEvents);
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -12,9 +12,12 @@
 #include <QObject>
 #include <QSqlDatabase>
 #include <QThread>
+#include <QDBusConnection>
 #include <QDBusContext>
 #include <QDBusMessage>
 #include <QDBusConnectionInterface>
+
+#include <functional>
 
 class QDBusContext;
 class NetManagerModel;
@@ -95,6 +98,18 @@ public Q_SLOTS:
 private:
     // 校验调用者
     bool isValidInvoker();
+    // 需要时请求授权，必要时提示用户输入密码
+    void authorizeIf(bool needed,
+                     const QDBusMessage &request,
+                     const QString &action,
+                     const std::function<void(bool)> &done);
+    static void replyAuthorized(const QDBusConnection &conn,
+                                const QDBusMessage &request,
+                                bool allowed);
+    static void removeSystemFiles(const QStringList &files,
+                                  const QStringList &logBases,
+                                  const QStringList &archiveDirs);
+    static void vacuumJournal();
     bool openLocalDb();
     // 递归函数-获取/usr/share/deepin-pc-manager/config/目录下所有的lock文件
     void scanFile(const QString &path);

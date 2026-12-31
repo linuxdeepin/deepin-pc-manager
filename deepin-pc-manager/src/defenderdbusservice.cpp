@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -15,8 +15,9 @@ DefenderDBusService::DefenderDBusService(QObject *parent)
     : QObject(parent)
 {
     m_managerAdaptor = new ManagerAdaptor(this);
-    if (!QDBusConnection::sessionBus().registerService(service)
-        || !QDBusConnection::sessionBus().registerObject(path, this)) {
+    // 先注册对象，服务名一出现就会收到调用
+    if (!QDBusConnection::sessionBus().registerObject(path, this)
+        || !QDBusConnection::sessionBus().registerService(service)) {
         qDebug() << "dbus service already registered! " << service;
 
         exit(0);
