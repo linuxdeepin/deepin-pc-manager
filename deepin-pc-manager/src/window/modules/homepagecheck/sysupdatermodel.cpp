@@ -1,10 +1,11 @@
 // Copyright (C) 2019 ~ 2020 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "sysupdatermodel.h"
 
+#include "src/window/modules/common/ddedbusnames.h"
 #include "src/window/modules/common/invokers/invokerfactory.h"
 
 #include <QDebug>
@@ -19,16 +20,16 @@ SysUpdaterModel::SysUpdaterModel(QObject *parent)
 {
     // 系统更新管理器dbus服务
     m_managerInvokerInter =
-        InvokerFactory::GetInstance().CreateInvoker("org.deepin.lastore1",
-                                                    "/org/deepin/lastore1",
-                                                    "org.deepin.lastore1.Manager",
+        InvokerFactory::GetInstance().CreateInvoker(LASTORE_SERVICE,
+                                                    LASTORE_PATH,
+                                                    LASTORE_MANAGER_INTERFACE,
                                                     ConnectType::SYSTEM,
                                                     this);
     // 系统更新dbus服务
     m_updaterInvokerInter =
-        InvokerFactory::GetInstance().CreateInvoker("org.deepin.lastore1",
-                                                    "/org/deepin/lastore1",
-                                                    "org.deepin.lastore1.Updater",
+        InvokerFactory::GetInstance().CreateInvoker(LASTORE_SERVICE,
+                                                    LASTORE_PATH,
+                                                    LASTORE_UPDATER_INTERFACE,
                                                     ConnectType::SYSTEM,
                                                     this);
 
@@ -90,9 +91,9 @@ void SysUpdaterModel::CheckForUpdates()
 void SysUpdaterModel::SetCheckUpdatesJob(const QString &jobPath)
 {
     m_checkUpdateJobInvokerInter =
-        InvokerFactory::GetInstance().CreateInvoker("org.deepin.lastore1",
+        InvokerFactory::GetInstance().CreateInvoker(LASTORE_SERVICE,
                                                     jobPath,
-                                                    "org.deepin.lastore1.Job",
+                                                    LASTORE_JOB_INTERFACE,
                                                     ConnectType::SYSTEM,
                                                     this);
     m_checkUpdateJobTimer->start();

@@ -1,9 +1,10 @@
-// Copyright (C) 2022 ~ 2023 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2022-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "netcheckmodel.h"
+#include "../../deepin-pc-manager/src/window/modules/common/ddedbusnames.h"
 #include "window/modules/common/common.h"
 #include "window/modules/common/gsettingkey.h"
 #include "window/modules/common/invokers/invokerfactory.h"
@@ -28,9 +29,9 @@ NetCheckModel::NetCheckModel(QObject *parent)
     m_netCheckDBusInvokerInter->Connect("NotifyCheckNetHost", this, SLOT(acceptCheckNetHost(int)));
     m_netCheckDBusInvokerInter->Connect("NotifyCheckNetConn", this, SLOT(acceptCheckNetConn(int)));
 
-    m_netWorkDBusInvokerInter = InvokerFactory::GetInstance().CreateInvoker("com.deepin.daemon.Network",
-                                                                            "/com/deepin/daemon/Network",
-                                                                            "com.deepin.daemon.Network",
+    m_netWorkDBusInvokerInter = InvokerFactory::GetInstance().CreateInvoker(NETWORK_SERVICE,
+                                                                            NETWORK_PATH,
+                                                                            NETWORK_INTERFACE,
                                                                             ConnectType::SESSION, this);
 }
 
@@ -146,7 +147,8 @@ bool NetCheckModel::checkVPNOrProxyOpen()
 
     QDBusMessage msgProxy = DBUS_BLOCK_INVOKE(m_netWorkDBusInvokerInter, "GetProxyMethod");
     GET_MESSAGE_VALUE(QString, status, msgProxy);
-    if ("none" != status) {
+    // 获取失败时为空，不能当作已开启代理
+    if (!status.isEmpty() && "none" != status) {
         flag = true;
     }
 

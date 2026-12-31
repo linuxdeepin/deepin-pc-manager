@@ -1,10 +1,11 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
+#include "window/modules/common/applicationmanager.h"
 #include "window/modules/common/defenderlauncherinfo.h"
 #include "daemon_adaptor.h"
 
@@ -110,8 +111,7 @@ private:
     QStringList m_disableData;
     QString m_enableAppsInfo;
     QString m_disableAppsInfo;
-    DBusInvokerInterface *m_launcherInter; // 取应用数据接口
-    DBusInvokerInterface *m_startManagerInterface; // 自启动接口
+    ApplicationManager m_appManager; // 应用列表与自启动接口
 
     // 垃圾清理
     DBusInvokerInterface *m_managerInter; // 检查/var/cache/apt/archives下，可安全删除的deb包
