@@ -14,6 +14,8 @@
 #define UDISKS_PATH "/org/freedesktop/UDisks2"
 #define UDISKS_ATA_INTERFACE "org.freedesktop.UDisks2.Drive.Ata"
 #define UDISKS_NVME_INTERFACE "org.freedesktop.UDisks2.NVMe.Controller"
+// the caller waits in the GUI thread
+#define UDISKS_TIMEOUT_MS 3000
 
 namespace {
 
@@ -46,7 +48,9 @@ State check(const QDBusConnection &connection)
         connection.call(QDBusMessage::createMethodCall(UDISKS_SERVICE,
                                                        UDISKS_PATH,
                                                        "org.freedesktop.DBus.ObjectManager",
-                                                       "GetManagedObjects"));
+                                                       "GetManagedObjects"),
+                        QDBus::Block,
+                        UDISKS_TIMEOUT_MS);
     if (reply.type() != QDBusMessage::ReplyMessage || reply.signature() != "a{oa{sa{sv}}}") {
         qWarning() << "[DiskHealth] can not read the disks :" << reply.errorMessage();
         return Unknown;

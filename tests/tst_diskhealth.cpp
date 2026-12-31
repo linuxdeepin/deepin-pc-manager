@@ -35,7 +35,8 @@ public:
     bool handleMessage(const QDBusMessage &msg, const QDBusConnection &bus) override
     {
         QMutexLocker lock(&mutex);
-        if (msg.member() != "GetManagedObjects") {
+        if (msg.path() != UDISKS_PATH || msg.interface() != "org.freedesktop.DBus.ObjectManager"
+            || msg.member() != "GetManagedObjects") {
             return false;
         }
         ManagedObjects objects;

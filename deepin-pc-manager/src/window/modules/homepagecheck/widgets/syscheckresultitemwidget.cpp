@@ -1,5 +1,5 @@
-// Copyright (C) 2019 ~ 2022 UnionTech Software Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// Copyright (C) 2019-2026 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -368,6 +368,10 @@ void SysCheckResultItemWidget::setResult(QStandardItem *resultItem)
         this->hide();
         this->setDisabled(true);
         Q_EMIT widgetHidden();
+    } else {
+        // 上次检查时可能被隐藏
+        this->show();
+        this->setDisabled(false);
     }
     //  2 SUCCESS 成功
     bool isIssueFound = resultItem->data(CheckResultModelRole::IsIssueHappen).toBool();
