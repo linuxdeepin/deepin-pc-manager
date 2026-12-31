@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2021 Uniontech Software Technology Co.,Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -37,7 +37,8 @@ Q_SIGNALS:
     // 调用者自行解析数据
 
 protected:
-    bool executeQuery(const QString &);
+    // 外部数据只能通过params绑定到"?"占位符，不得拼接到命令中
+    bool executeQuery(const QString &cmd, const QVariantList &params = {});
     // 数据库初始化
     virtual bool initDataBase();
     // 提供默认的自动生成连接名，但是也允许派生类重写
@@ -51,6 +52,7 @@ private:
     virtual QString tableName();
     virtual bool createTable();
     virtual void sendResult(int, QSqlQuery &);
+    // 校验参数并返回带"?"占位符的命令，参数按顺序绑定，返回空则不执行
     virtual QString formatCmd(int, const QVariantList &);
 
 private:

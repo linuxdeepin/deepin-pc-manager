@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2021 Uniontech Software Technology Co.,Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -20,9 +20,12 @@ DefenderDatabaseOperationBase::DefenderDatabaseOperationBase(QObject *parent)
 
 DefenderDatabaseOperationBase::~DefenderDatabaseOperationBase()
 {
-    if (m_db.isOpen()) {
-        m_query.finish();
-        m_db.close();
+    // 移除连接前必须先释放所有使用它的对象
+    m_query = QSqlQuery();
+    m_db = QSqlDatabase();
+    // 仅移除自动生成的连接，派生类指定的连接可能被共用
+    if (!m_connName.isEmpty()) {
+        QSqlDatabase::removeDatabase(m_connName);
     }
 }
 
@@ -97,12 +100,17 @@ bool DefenderDatabaseOperationBase::initDataBase()
     return true;
 }
 
-bool DefenderDatabaseOperationBase::executeQuery(const QString &cmd)
+bool DefenderDatabaseOperationBase::executeQuery(const QString &cmd, const QVariantList &params)
 {
-    if (!m_isInited) {
+    if (!m_isInited || !m_query.prepare(cmd)) {
         return false;
     }
-    return m_query.exec(cmd);
+    for (const QVariant &param : params) {
+        // 空的QString会被绑定为NULL，违反NOT NULL约束
+        const bool isNullString = param.type() == QVariant::String && param.isNull();
+        m_query.addBindValue(isNullString ? QVariant(QString("")) : param);
+    }
+    return m_query.exec();
 }
 
 // 私有方法不是使用父类使有变量，所以在此方法外判断是否初始化成功
@@ -130,7 +138,7 @@ void DefenderDatabaseOperationBase::executeCmd(int commandID, const QVariantList
         return;
     }
 
-    if (executeQuery(cmd)) {
+    if (executeQuery(cmd, params)) {
         sendResultSignal(commandID);
     } else {
         QSqlError err = m_query.lastError();

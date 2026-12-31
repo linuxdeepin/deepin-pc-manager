@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2021 Uniontech Software Technology Co.,Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,8 +8,12 @@
 #include <QDebug>
 
 #define QUERY_CMD "select * from uninstallAppinfo order by id desc;"
-#define INSERT_CMD "insert into uninstallAppinfo (APPID,APPNAME) values ('%1','%2');"
-#define DELETE_CMD "delete from uninstallAppinfo where appid = '%1'";
+// 同一应用只保留一条记录
+#define INSERT_CMD                                                 \
+    "insert into uninstallAppinfo (appid,appname) "                \
+    "select app.id, app.name from (select ? as id, ? as name) app " \
+    "where not exists (select 1 from uninstallAppinfo where appid = app.id);"
+#define DELETE_CMD "delete from uninstallAppinfo where appid = ?;"
 #define UNINSTALL_TABLE_NAME "uninstallAppinfo"
 
 TrashCleanUninstallAppSql::TrashCleanUninstallAppSql(QObject *parent)
@@ -70,14 +74,9 @@ QString TrashCleanUninstallAppSql::formatCmd(int cmdID, const QVariantList &para
             qDebug() << "TrashCleanUninstallAppSql insert incorrect param size";
             return QString();
         }
-        {
-            // 一般来讲不会出现包ID空的情况
-            QString appID = params.at(0).value<QString>();
-            if (appID.isEmpty()) {
-                return QString();
-            }
-            // 注意主键插入NULL以完成自增
-            queryCmd = queryCmd.arg(appID).arg(params.at(1).value<QString>());
+        // 一般来讲不会出现包ID空的情况
+        if (params.at(0).toString().isEmpty()) {
+            return QString();
         }
         break;
     case UninstalledAppSqlCmdType::GET_ALL_RECORDS:
@@ -88,10 +87,6 @@ QString TrashCleanUninstallAppSql::formatCmd(int cmdID, const QVariantList &para
         if (1 != paramSize) {
             qDebug() << "TrashCleanUninstallAppSql delete incorrect param size";
             return QString();
-        }
-        {
-            QString appID = params.first().value<QString>();
-            queryCmd = queryCmd.arg(appID);
         }
         break;
     }
