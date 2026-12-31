@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
@@ -21,6 +21,8 @@ public:
 private:
     // 初始化界面
     void initUI();
+    // 更新显示的内存占用百分比
+    void updateMemoryUsage();
 
 private:
     HoverBallsProgress *m_waterProgress;

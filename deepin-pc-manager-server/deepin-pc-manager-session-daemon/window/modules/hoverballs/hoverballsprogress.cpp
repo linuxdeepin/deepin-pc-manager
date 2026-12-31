@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2017 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2017-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
@@ -33,6 +33,22 @@ struct Pop {
     double yOffset = 0.0;
 };
 
+// 不同占用程度的外观
+struct Level {
+    int minValue; // 不低于该值时使用
+    const char *frontIcon;
+    const char *backIcon;
+    const char *startColor;
+    const char *endColor;
+};
+
+// 按minValue从小到大排列，第一项必须为0
+static const Level kLevels[] = {
+    { 0, "water_blue_front", "water_blue_back", "#1F08FF", "#50FFF7" },
+    { 70, "water_yellow_front", "water_yellow_back", "#DC4001", "#FFFC6E" },
+    { 90, "water_red_front", "water_red_back", "#FF0202", "#E1A00D" },
+};
+
 class HoverBallsProgressPrivate: public DTK_CORE_NAMESPACE::DObjectPrivate
 {
 public:
@@ -56,6 +72,7 @@ public:
 
     int     interval = 33;
     int     value = -1;
+    const Level *level = &kLevels[0];
 
     double  frontXOffset = 0;
     double  backXOffset = 0;
@@ -127,6 +144,7 @@ void HoverBallsProgress::setValue(int value)
         return;
     }
     d->setValue(value);
+    update();
     Q_EMIT valueChanged();
 }
 
@@ -138,7 +156,11 @@ void HoverBallsProgress::setValue(int value)
 void HoverBallsProgress::setTextVisible(bool visible)
 {
     D_D(HoverBallsProgress);
+    if (d->textVisible == visible) {
+        return;
+    }
     d->textVisible = visible;
+    update();
 }
 
 void HoverBallsProgress::paintEvent(QPaintEvent *)
@@ -159,6 +181,18 @@ void HoverBallsProgress::changeEvent(QEvent *e)
     return QWidget::changeEvent(e);
 }
 
+void HoverBallsProgress::enterEvent(QEvent *e)
+{
+    start();
+    QWidget::enterEvent(e);
+}
+
+void HoverBallsProgress::leaveEvent(QEvent *e)
+{
+    stop();
+    QWidget::leaveEvent(e);
+}
+
 void HoverBallsProgressPrivate::resizePixmap(QSize sz)
 {
     // resize water;
@@ -167,9 +201,7 @@ void HoverBallsProgressPrivate::resizePixmap(QSize sz)
     auto waterSize = QSizeF(waterWidth, waterHeight).toSize();
 
     if (waterFrontImage.size() != waterSize) {
-        QIcon renderer = DIconTheme::findQIcon("water_blue_front");
-        //QIcon renderer = QIcon::fromTheme("water_yellow_front");
-        //QIcon renderer = QIcon::fromTheme("water_red_front");
+        QIcon renderer = DIconTheme::findQIcon(level->frontIcon);
         QImage image(waterWidth, waterHeight, QImage::Format_ARGB32);
         image.fill(Qt::transparent);  // partly transparent red-ish background
         QPainter waterPainter(&image);
@@ -177,9 +209,7 @@ void HoverBallsProgressPrivate::resizePixmap(QSize sz)
         waterFrontImage = image;
     }
     if (waterBackImage.size() != waterSize) {
-        QIcon renderer = DIconTheme::findQIcon("water_blue_back");
-        //QIcon renderer = QIcon::fromTheme("water_yellow_back");
-        //QIcon renderer = QIcon::fromTheme("water_red_back");
+        QIcon renderer = DIconTheme::findQIcon(level->backIcon);
         QImage image(waterWidth, waterHeight, QImage::Format_ARGB32);
         image.fill(Qt::transparent);  // partly transparent red-ish background
         QPainter waterPainter(&image);
@@ -246,8 +276,21 @@ void HoverBallsProgressPrivate::initUI()
 
 void HoverBallsProgressPrivate::setValue(int v)
 {
-    value = v;
-    progressText = QString("%1").arg(v);
+    value = qBound(0, v, 100);
+    progressText = QString::number(value);
+
+    const Level *newLevel = &kLevels[0];
+    for (const Level &item : kLevels) {
+        if (value >= item.minValue) {
+            newLevel = &item;
+        }
+    }
+    if (newLevel != level) {
+        level = newLevel;
+        // 清空缓存，下次绘制时按新的颜色加载
+        waterFrontImage = QImage();
+        waterBackImage = QImage();
+    }
 }
 
 void HoverBallsProgressPrivate::paint(QPainter *p)
@@ -272,13 +315,9 @@ void HoverBallsProgressPrivate::paint(QPainter *p)
     QPointF pointStart(sz.width() / 2, 0);
     QPointF pointEnd(sz.width() / 2, sz.height());
     QLinearGradient linear(pointStart, pointEnd);
-    QColor startColor("#1F08FF");
-    //QColor startColor("#DC4001");
-    //QColor startColor("#FF0202");
+    QColor startColor(level->startColor);
     startColor.setAlphaF(1);
-    QColor endColor("#50FFF7");
-    //QColor endColor("#FFFC6E");
-    //QColor endColor("#E1A00D");
+    QColor endColor(level->endColor);
     endColor.setAlphaF(0.28);
     linear.setColorAt(0, startColor);
     linear.setColorAt(1, endColor);
