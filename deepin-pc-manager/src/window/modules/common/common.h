@@ -1,5 +1,5 @@
 // Copyright (C) 2017 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -144,6 +144,7 @@ enum TimeRangeType { None = 0,
 // 垃圾清理
 #define CLEANER_SYSTEM_TRASH_PATH "/.local/share/Trash/files" // 回收站路径
 #define CLEANER_SYSTEM_LOG_PATH "/var/log" // 系统日志
+#define CLEANER_LOG_WHITE_LIST_FILE "/usr/share/deepin-pc-manager/cleanerwhite.json" // 可清理日志清单
 #define CLEANER_SYSTEM_CACHE_APT_PATH "/var/cache/apt/archives" // 系统缓存
 // 1040集成,接口方修改了JSON内容
 #define CLEANER_SYSTEM_CACHE_LASTORE_PATH "/var/cache/lastore/archives" // 系统缓存

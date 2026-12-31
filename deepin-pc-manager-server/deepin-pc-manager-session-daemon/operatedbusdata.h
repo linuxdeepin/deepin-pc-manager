@@ -1,5 +1,5 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -72,6 +72,12 @@ public Q_SLOTS:
     void ModulesRequestAuthorityActived();
 
 private:
+    // 一次垃圾扫描的累计结果，每次扫描使用各自的对象
+    struct CleanerSum {
+        QStringList files;
+        double size = 0; // byte
+    };
+
     // 初始化
     void initialize();
     // 校验调用者
@@ -80,10 +86,13 @@ private:
     void OnLauncherItemChanged(const QString &, const LauncherItemInfo &, qint64);
     // 初始化获取系统架构
     void initSystemArchitecture();
-    // 递归函数-获取目录下所有文件
-    void scanFile(const QString &path);
-    // 首页体检垃圾清理项大小
-    double GetCleanerSum();
+    // 扫描各类垃圾，并将可清理的文件累计到sum
+    QStringList scanTrash(CleanerSum &sum);
+    QStringList scanLogs(CleanerSum &sum);
+    QStringList scanCache(CleanerSum &sum);
+    QString scanApps(CleanerSum &sum);
+    // 首页体检垃圾清理项
+    CleanerSum getCleanerSum();
     // 首页体检清理所有垃圾
     void DeleteAllCleaner();
 
@@ -95,7 +104,8 @@ Q_SIGNALS:
     void NotifyAuthFinished();
     void NotifyAuthResult(const QString &, int, bool);
 
-    void CleanSelectTrashFinished();
+    // remain: 未能清理的文件大小，byte
+    void CleanSelectTrashFinished(double remain);
     void TrashScanFinished(double);
 
 private:
@@ -115,14 +125,11 @@ private:
 
     // 垃圾清理
     DBusInvokerInterface *m_managerInter; // 检查/var/cache/apt/archives下，可安全删除的deb包
-    QStringList m_fileList;
-    QStringList m_fileListSum;
-    double m_dbCleanerSum;
     /// 首页垃圾清理
     // 首页垃圾清理扫描结果可清理文件路径列表
     QStringList m_homepageCleanerResultFileList;
     // 首页垃圾清理扫描结果可清理文件总大小，byte
-    double m_homepageCleanerResultSize;
+    double m_homepageCleanerResultSize = 0;
 
     // 系统服务
     DBusInvokerInterface *m_rootMonitorDBusInter;

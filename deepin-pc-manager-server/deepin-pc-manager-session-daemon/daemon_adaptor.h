@@ -1,5 +1,5 @@
 // Copyright (C) 2020 The Qt Company Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -85,7 +85,9 @@ class DaemonAdaptor: public QDBusAbstractAdaptor
 "      <arg type=\"d\" name=\"sum\"/>\n"
 "    </signal>\n"
 "    <method name=\"RequestCleanSelectTrash\"/>\n"
-"    <signal name=\"CleanSelectTrashFinished\"/>\n"
+"    <signal name=\"CleanSelectTrashFinished\">\n"
+"      <arg type=\"d\" name=\"remain\"/>\n"
+"    </signal>\n"
 "    <method name=\"GetSystemArchitecture\">\n"
 "      <arg direction=\"out\" type=\"s\" name=\"arch\"/>\n"
 "    </method>\n"
@@ -131,7 +133,7 @@ public Q_SLOTS: // METHODS
     bool startLauncherManage();
 Q_SIGNALS: // SIGNALS
     void AccessRefreshData(bool bAdd, const QString &sID);
-    void CleanSelectTrashFinished();
+    void CleanSelectTrashFinished(double remain);
     void NotifyAuthFinished();
     void NotifyAuthResult(const QString &moduleName, int operationID, bool isSuccess);
     void NotifyAuthStarted();

@@ -1,5 +1,5 @@
 // Copyright (C) 2021 ~ 2021 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -100,7 +100,8 @@ QString CleanerDBusAdaptorImpl::GetBrowserCookiesInfoList()
 void CleanerDBusAdaptorImpl::DeleteSpecifiedFiles(QStringList paths)
 {
     if (m_dataInterFaceServer) {
-        DBUS_NOBLOCK_INVOKE(m_dataInterFaceServer, "DeleteSpecifiedFiles", paths);
+        // 阻塞等待，返回后由界面核对实际删除结果
+        DBUS_BLOCK_INVOKE(m_dataInterFaceServer, "DeleteSpecifiedFiles", paths);
     }
 }
 
