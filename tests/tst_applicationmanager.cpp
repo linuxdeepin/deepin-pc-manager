@@ -38,20 +38,27 @@ public:
     bool handleMessage(const QDBusMessage &msg, const QDBusConnection &bus) override
     {
         QMutexLocker lock(&mutex);
-        if (msg.member() == "GetManagedObjects") {
+        if (msg.path() == APP_MANAGER_PATH
+            && msg.interface() == APP_MANAGER_OBJECT_MANAGER_INTERFACE
+            && msg.member() == "GetManagedObjects") {
             ManagedObjects objects;
             for (auto it = apps.cbegin(); it != apps.cend(); ++it) {
                 objects[QDBusObjectPath(it.key())][APP_MANAGER_APP_INTERFACE] = it.value();
             }
             return bus.send(msg.createReply(QVariant::fromValue(objects)));
         }
-        if (msg.member() == "Launch") {
+        if (!apps.contains(msg.path())) {
+            return false;
+        }
+        if (msg.interface() == APP_MANAGER_APP_INTERFACE && msg.member() == "Launch") {
             launched = msg.path();
             return bus.send(msg.createReply());
         }
 
         const QString property = msg.arguments().value(1).toString();
-        if (!apps.contains(msg.path()) || !apps[msg.path()].contains(property)) {
+        if (msg.interface() != "org.freedesktop.DBus.Properties"
+            || msg.arguments().value(0).toString() != APP_MANAGER_APP_INTERFACE
+            || !apps[msg.path()].contains(property)) {
             return false;
         }
         if (msg.member() == "Get") {
@@ -148,6 +155,30 @@ private Q_SLOTS:
         QVERIFY(manager.setAutoStart(m_firefox, false));
         QVERIFY(!manager.isAutoStart(m_firefox));
         QVERIFY(!manager.setAutoStart("/unknown.desktop", true));
+    }
+
+    void appExportedAgain()
+    {
+        const QString oldPath = QString(APP_MANAGER_PATH) + "/firefox";
+        const QString newPath = QString(APP_MANAGER_PATH) + "/firefox2";
+        const auto move = [this](const QString &from, const QString &to) {
+            QMutexLocker lock(&m_fake.mutex);
+            m_fake.apps[to] = m_fake.apps.take(from);
+        };
+
+        ApplicationManager manager;
+        QVERIFY(manager.setAutoStart(m_firefox, true));
+        move(oldPath, newPath);
+        QVERIFY(manager.isAutoStart(m_firefox));
+        move(newPath, oldPath);
+        QVERIFY(manager.setAutoStart(m_firefox, false));
+        move(oldPath, newPath);
+        QVERIFY(manager.launch(m_firefox));
+        QTRY_VERIFY([this] {
+            QMutexLocker lock(&m_fake.mutex);
+            return m_fake.launched.endsWith("/firefox2");
+        }());
+        move(newPath, oldPath);
     }
 
     void launch()

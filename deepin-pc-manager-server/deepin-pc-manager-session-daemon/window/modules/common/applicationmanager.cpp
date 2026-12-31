@@ -79,15 +79,8 @@ bool ApplicationManager::listApps(QList<InstalledAppInfo> &apps)
 
 bool ApplicationManager::isAutoStart(const QString &desktopPath)
 {
-    const QString path = objectPath(desktopPath);
-    if (path.isEmpty()) {
-        return false;
-    }
-
-    QDBusMessage msg =
-        QDBusMessage::createMethodCall(APP_MANAGER_SERVICE, path, PROPERTIES_INTERFACE, "Get");
-    msg << APP_MANAGER_APP_INTERFACE << AUTO_START_PROPERTY;
-    const QDBusMessage reply = m_connection.call(msg);
+    const QDBusMessage reply =
+        callProperties(desktopPath, "Get", { APP_MANAGER_APP_INTERFACE, AUTO_START_PROPERTY });
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
         qWarning() << "[ApplicationManager] [isAutoStart] failed :" << reply.errorMessage();
         return false;
@@ -97,16 +90,11 @@ bool ApplicationManager::isAutoStart(const QString &desktopPath)
 
 bool ApplicationManager::setAutoStart(const QString &desktopPath, bool enable)
 {
-    const QString path = objectPath(desktopPath);
-    if (path.isEmpty()) {
-        return false;
-    }
-
-    QDBusMessage msg =
-        QDBusMessage::createMethodCall(APP_MANAGER_SERVICE, path, PROPERTIES_INTERFACE, "Set");
-    msg << APP_MANAGER_APP_INTERFACE << AUTO_START_PROPERTY
-        << QVariant::fromValue(QDBusVariant(enable));
-    const QDBusMessage reply = m_connection.call(msg);
+    const QDBusMessage reply = callProperties(desktopPath,
+                                              "Set",
+                                              { APP_MANAGER_APP_INTERFACE,
+                                                AUTO_START_PROPERTY,
+                                                QVariant::fromValue(QDBusVariant(enable)) });
     if (reply.type() != QDBusMessage::ReplyMessage) {
         qWarning() << "[ApplicationManager] [setAutoStart] failed :" << reply.errorMessage();
         return false;
@@ -116,6 +104,8 @@ bool ApplicationManager::setAutoStart(const QString &desktopPath, bool enable)
 
 bool ApplicationManager::launch(const QString &desktopPath)
 {
+    // nobody waits for the reply, so make sure that the path is current
+    m_objectPaths.remove(desktopPath);
     const QString path = objectPath(desktopPath);
     if (path.isEmpty()) {
         return false;
@@ -125,6 +115,32 @@ bool ApplicationManager::launch(const QString &desktopPath)
         QDBusMessage::createMethodCall(APP_MANAGER_SERVICE, path, APP_MANAGER_APP_INTERFACE, "Launch");
     msg << QString() << QStringList() << QVariantMap();
     return m_connection.send(msg);
+}
+
+QDBusMessage ApplicationManager::callProperties(const QString &desktopPath,
+                                                const QString &method,
+                                                const QVariantList &arguments)
+{
+    const auto call = [&](const QString &path) {
+        QDBusMessage msg =
+            QDBusMessage::createMethodCall(APP_MANAGER_SERVICE, path, PROPERTIES_INTERFACE, method);
+        msg.setArguments(arguments);
+        return m_connection.call(msg);
+    };
+
+    const QString path = objectPath(desktopPath);
+    if (path.isEmpty()) {
+        return QDBusMessage();
+    }
+    const QDBusMessage reply = call(path);
+    if (!reply.errorName().startsWith("org.freedesktop.DBus.Error.Unknown")) {
+        return reply;
+    }
+
+    // the app may have been exported again with another path
+    m_objectPaths.remove(desktopPath);
+    const QString newPath = objectPath(desktopPath);
+    return newPath.isEmpty() || newPath == path ? reply : call(newPath);
 }
 
 QString ApplicationManager::objectPath(const QString &desktopPath)

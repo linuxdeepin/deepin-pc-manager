@@ -6,6 +6,7 @@
 #define APPLICATIONMANAGER_H
 
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -37,6 +38,10 @@ public:
     bool launch(const QString &desktopPath);
 
 private:
+    // Get or Set of org.freedesktop.DBus.Properties. Not a reply when the app is unknown
+    QDBusMessage callProperties(const QString &desktopPath,
+                                const QString &method,
+                                const QVariantList &arguments);
     QString objectPath(const QString &desktopPath);
 
     QDBusConnection m_connection;
