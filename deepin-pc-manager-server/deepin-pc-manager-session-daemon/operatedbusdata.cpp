@@ -77,8 +77,9 @@ OperateDBusData::OperateDBusData(QObject *parent)
     , m_authWrapper(nullptr)
 {
     m_daemonAdaptor = new DaemonAdaptor(this);
-    if (!QDBusConnection::sessionBus().registerService(service)
-        || !QDBusConnection::sessionBus().registerObject(path, this)) {
+    // 先注册对象，服务名一出现就会收到调用
+    if (!QDBusConnection::sessionBus().registerObject(path, this)
+        || !QDBusConnection::sessionBus().registerService(service)) {
         exit(0);
     }
 

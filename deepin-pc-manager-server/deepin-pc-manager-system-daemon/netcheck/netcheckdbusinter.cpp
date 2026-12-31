@@ -17,7 +17,9 @@ NetCheckDBusInter::NetCheckDBusInter(QObject *parent)
     , m_netCheckSrvModelThread(nullptr)
     , m_netCheckModel(new NetCheckSysSrvModel(this))
 {
-    if (!QDBusConnection::systemBus().registerService(NET_CHECK_DBUS_NAME) || !QDBusConnection::systemBus().registerObject(NET_CHECK_DBUS_PATH, this)) {
+    // 先注册对象，服务名一出现就会收到调用
+    if (!QDBusConnection::systemBus().registerObject(NET_CHECK_DBUS_PATH, this)
+        || !QDBusConnection::systemBus().registerService(NET_CHECK_DBUS_NAME)) {
         exit(0);
     }
 
