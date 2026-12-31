@@ -1,10 +1,11 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "writedbusdata.h"
 
+#include "../../deepin-pc-manager/src/window/modules/common/cleanerpathpolicy.h"
 #include "../../deepin-pc-manager/src/window/modules/common/common.h"
 #include "../../deepin-pc-manager/src/window/modules/common/database/trashcleanuninstallappsql.h"
 #include "disk/disk.h"
@@ -236,23 +237,23 @@ void WriteDBusData::CleanSelectFile(QStringList filePaths)
         qDebug() << Q_FUNC_INFO << "invalid invoker!";
         return;
     }
+    // 调用者没有特权，路径不可信，只允许删除白名单范围内的系统文件
+    const QStringList logBases = CleanerPathPolicy::loadLogBases(CLEANER_LOG_WHITE_LIST_FILE);
     bool isCleanJournal = false;
     foreach (const auto &file, filePaths) {
-        if (file.contains("/var/log/journal")) {
+        if (CleanerPathPolicy::isJournalFile(file)) {
             isCleanJournal = true;
             continue;
         }
 
-        if (file.contains("/.local/share/Trash")) {
-            // isCleanTrashBox = true;
-            // do not remove trashBox here
+        if (!CleanerPathPolicy::isSystemCleanable(file, logBases)) {
+            qWarning() << "[WriteDBusData] [CleanSelectFile] path not allowed :" << file;
             continue;
         }
 
         QFileInfo fileInfo(file);
         if (fileInfo.isFile() || fileInfo.isSymLink()) {
-            // QFile::setPermissions(file, QFile::WriteOwner);
-            if (!QFile::remove(fileInfo.absoluteFilePath())) {
+            if (!QFile::remove(file)) {
                 qCritical() << "[WriteDBusData] [CleanSelectFile] remove failed :" << file;
             }
         }
@@ -301,7 +302,12 @@ void WriteDBusData::scanFile(const QString &path)
         }
     }
 
-    CleanSelectFile(sFileList);
+    // 路径由服务自身扫描得到，不经过CleanSelectFile的白名单
+    for (const QString &file : sFileList) {
+        if (!QFile::remove(file)) {
+            qCritical() << "[WriteDBusData] [scanFile] remove failed :" << file;
+        }
+    }
 }
 
 // 垃圾清理数据库插入记录

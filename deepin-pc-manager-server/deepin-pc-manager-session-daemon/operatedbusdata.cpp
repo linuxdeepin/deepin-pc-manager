@@ -1,10 +1,11 @@
 // Copyright (C) 2019 ~ 2019 Deepin Technology Co., Ltd.
-// SPDX-FileCopyrightText: 2024 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2024-2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "operatedbusdata.h"
 
+#include "../../deepin-pc-manager/src/window/modules/common/cleanerpathpolicy.h"
 #include "../../deepin-pc-manager/src/window/modules/common/common.h"
 #include "../../deepin-pc-manager/src/window/modules/common/gsettingkey.h"
 #include "../../deepin-pc-manager/src/window/modules/common/invokers/invokerfactory.h"
@@ -38,7 +39,7 @@
 
 #define MIN_SYSTEM_LOG_SIZE_TO_CLEAN 100 * MB_COUNT
 
-const QString WhitePathsFile = "/usr/share/deepin-pc-manager/cleanerwhite.json";
+const QString WhitePathsFile = CLEANER_LOG_WHITE_LIST_FILE;
 const QString appPathsFile = "/usr/share/deepin-pc-manager/appInfomation.json";
 // 第三方病毒查杀应用程序信息
 const QString natiavOptApps = "/usr/share/deepin-pc-manager/natiavoptapps.json";
@@ -105,7 +106,7 @@ OperateDBusData::OperateDBusData(QObject *parent)
 
     m_rootMonitorDBusInter =
         InvokerFactory::GetInstance().CreateInvoker("com.deepin.pc.manager.system.daemon",
-                                                    "/com/deepin/pc/manager/sysem/daemon",
+                                                    "/com/deepin/pc/manager/system/daemon",
                                                     "com.deepin.pc.manager.system.daemon",
                                                     ConnectType::SYSTEM,
                                                     this);
@@ -664,9 +665,20 @@ void OperateDBusData::DeleteAllCleaner()
         DTrashManager::instance()->cleanTrash();
         // 删除其它文件
         DeleteSpecifiedFiles(m_homepageCleanerResultFileList);
-        m_homepageCleanerResultFileList.clear();
-        m_homepageCleanerResultSize = 0;
     }
+
+    // 以磁盘实际情况为准，未能删除的文件保留在结果中
+    QStringList remainFiles;
+    double remainSize = 0;
+    for (const QString &file : m_homepageCleanerResultFileList) {
+        QFileInfo info(file);
+        if (info.exists() || info.isSymLink()) {
+            remainFiles.append(file);
+            remainSize += info.size();
+        }
+    }
+    m_homepageCleanerResultFileList = remainFiles;
+    m_homepageCleanerResultSize = remainSize;
 }
 
 // 请求开始垃圾文件扫描
@@ -688,8 +700,8 @@ void OperateDBusData::RequestCleanSelectTrash()
         return;
     }
     DeleteAllCleaner();
-    // 清理完成
-    Q_EMIT CleanSelectTrashFinished();
+    // 清理完成，附带未能清理的文件大小
+    Q_EMIT CleanSelectTrashFinished(m_homepageCleanerResultSize);
 }
 
 // 清理指定的用户文件
@@ -699,7 +711,41 @@ void OperateDBusData::DeleteSpecifiedFiles(QStringList filePaths)
         qDebug() << Q_FUNC_INFO << "invalid invoker!";
         return;
     }
-    DBUS_NOBLOCK_INVOKE(m_rootMonitorDBusInter, "CleanSelectFile", filePaths);
+
+    const QString homePath = QDir::homePath();
+    const QString trashPath = homePath + "/.local/share/Trash/";
+    const QStringList logBases = CleanerPathPolicy::loadLogBases(WhitePathsFile);
+    QStringList systemFiles;
+    for (const QString &file : filePaths) {
+        if (file.startsWith(trashPath)) {
+            // 回收站由DTrashManager清空
+            continue;
+        }
+
+        if (CleanerPathPolicy::isJournalFile(file)
+            || CleanerPathPolicy::isSystemCleanable(file, logBases)) {
+            systemFiles.append(file);
+        } else if (CleanerPathPolicy::isUserCleanable(file, homePath)) {
+            // 用户自己的文件以用户权限删除，不经过root服务
+            QFileInfo info(file);
+            if ((info.isFile() || info.isSymLink()) && !QFile::remove(file)) {
+                qWarning() << "[OperateDBusData] [DeleteSpecifiedFiles] remove failed :" << file;
+            }
+        } else {
+            qWarning() << "[OperateDBusData] [DeleteSpecifiedFiles] path not allowed :" << file;
+        }
+    }
+
+    if (systemFiles.isEmpty()) {
+        return;
+    }
+
+    // 阻塞等待，调用返回后界面才能核对实际删除结果
+    QDBusMessage msg = DBUS_BLOCK_INVOKE(m_rootMonitorDBusInter, "CleanSelectFile", systemFiles);
+    if (QDBusMessage::ErrorMessage == msg.type()) {
+        qCritical() << "[OperateDBusData] [DeleteSpecifiedFiles] system clean failed :"
+                    << msg.errorMessage();
+    }
 }
 
 // 发生应用安装或卸载时的响应
