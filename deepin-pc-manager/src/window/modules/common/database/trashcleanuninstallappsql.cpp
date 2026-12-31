@@ -8,7 +8,11 @@
 #include <QDebug>
 
 #define QUERY_CMD "select * from uninstallAppinfo order by id desc;"
-#define INSERT_CMD "insert into uninstallAppinfo (APPID,APPNAME) values (?,?);"
+// 同一应用只保留一条记录
+#define INSERT_CMD                                                 \
+    "insert into uninstallAppinfo (appid,appname) "                \
+    "select app.id, app.name from (select ? as id, ? as name) app " \
+    "where not exists (select 1 from uninstallAppinfo where appid = app.id);"
 #define DELETE_CMD "delete from uninstallAppinfo where appid = ?;"
 #define UNINSTALL_TABLE_NAME "uninstallAppinfo"
 

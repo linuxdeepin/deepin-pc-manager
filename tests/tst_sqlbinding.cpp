@@ -89,6 +89,21 @@ private Q_SLOTS:
         QCOMPARE(records(sql).size(), 1);
     }
 
+    void repeatedAppIsRecordedOnce()
+    {
+        TestAppSql sql(m_dir.filePath("repeated.db"));
+        QVERIFY(sql.init());
+        int rows = 0;
+        connect(&sql, &TrashCleanUninstallAppSql::sendQueryResultSignal, this, [&](const QVariantList &r) {
+            rows = r.size();
+        });
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { "a", "A" });
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { "a", "A" });
+        sql.executeCmd(TrashCleanUninstallAppSql::INSERT_A_RECORD, { "b", "A" });
+        sql.executeCmd(TrashCleanUninstallAppSql::GET_ALL_RECORDS);
+        QCOMPARE(rows, 2);
+    }
+
     void wrongParametersAreIgnored()
     {
         TestAppSql sql(m_dir.filePath("params.db"));
