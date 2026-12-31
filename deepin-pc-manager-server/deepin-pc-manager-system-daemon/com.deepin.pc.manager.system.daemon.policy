@@ -26,8 +26,8 @@
     <message>Authentication is required to remove downloaded packages</message>
     <message xml:lang="zh_CN">清理已下载的安装包需要认证</message>
     <defaults>
-      <allow_any>auth_admin</allow_any>
-      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
       <allow_active>yes</allow_active>
     </defaults>
   </action>
